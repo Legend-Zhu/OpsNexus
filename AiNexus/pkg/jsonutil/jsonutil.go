@@ -1,9 +1,9 @@
 package jsonutil
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"strings"
 )
 
 // ToJSONIndent 将对象格式化为缩进 JSON 字符串
@@ -26,7 +26,7 @@ func ToJSON(v any) string {
 
 // PrettyJSON 美化 JSON 字符串
 func PrettyJSON(s string) string {
-	var buf strings.Builder
+	var buf bytes.Buffer
 	if err := json.Indent(&buf, []byte(s), "", "  "); err != nil {
 		return s
 	}
