@@ -5,7 +5,7 @@ import (
 	"net"
 	"testing"
 
-	pb "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/workerproxy/pb"
+	pb "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy/pb"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"

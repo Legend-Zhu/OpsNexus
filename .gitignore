@@ -16,8 +16,8 @@
 
 # 本地配置与数据
 config.local.yaml
-OpsGaurdWeb/server/configs/config.local.yaml
-OpsGaurdWeb/server/data/
+OpsGuardWeb/server/configs/config.local.yaml
+OpsGuardWeb/server/data/
 
 # 离线部署的二进制制品（docker/image tar 包）——不进 git，走 release 附件分发
 deploy/offline/bundle/

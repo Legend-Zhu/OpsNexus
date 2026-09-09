@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/provider"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/provider"
 )
 
 // recordingSink 线程安全收集记录。

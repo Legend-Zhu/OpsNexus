@@ -1,4 +1,4 @@
-module gitee.com/legeosoft_legendzhu/OpsGaurd/Worker
+module gitee.com/legeosoft_legendzhu/OpsGuard/Worker
 
 go 1.25.0
 

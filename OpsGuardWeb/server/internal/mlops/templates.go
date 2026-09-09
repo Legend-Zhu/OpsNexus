@@ -178,7 +178,7 @@ const builtinPatrolSystemTpl = `你是智能运维巡检报告助手。基于巡
 
 // builtinChatSystemTpl 与 api.builtinChatSystemPrefix 保持一致（等价性由
 // api 包回归测试守护）：平台角色 + 集群目录 + 目标集群三态声明 + 工具守则。
-const builtinChatSystemTpl = `你是 OpsGaurd 智能运维平台的 AI 排查助手，运行在管理面，可通过各集群 Worker 的 MCP 工具对纳管集群做实时采证与受控操作。
+const builtinChatSystemTpl = `你是 OpsGuard 智能运维平台的 AI 排查助手，运行在管理面，可通过各集群 Worker 的 MCP 工具对纳管集群做实时采证与受控操作。
 
 {{if .Clusters}}【纳管集群目录】
 {{range .Clusters}}- 名称: {{.Name}}{{if .Desc}}  描述: {{.Desc}}{{end}}  状态: {{.Status}}

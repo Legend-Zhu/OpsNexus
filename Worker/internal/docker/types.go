@@ -38,6 +38,10 @@ type TaskSpec struct {
 // ContainerSpec is the container definition inside a task.
 type ContainerSpec struct {
 	Image       string             `json:"Image,omitempty"`
+	// Hostname passes through swarm's templating: "{{.Node.Hostname}}" /
+	// "{{.Task.Slot}}" (worker stacks rely on the per-node form). Must
+	// round-trip through the config schema or a full-spec replace drops it.
+	Hostname    string             `json:"Hostname,omitempty"`
 	Env         []string           `json:"Env,omitempty"`
 	Command     []string           `json:"Command,omitempty"`
 	Args        []string           `json:"Args,omitempty"`
@@ -167,6 +171,7 @@ type UpdateConfig struct {
 	FailureAction   string  `json:"FailureAction,omitempty"`
 	Monitor         int64   `json:"Monitor,omitempty"` // nanoseconds
 	MaxFailureRatio float32 `json:"MaxFailureRatio,omitempty"`
+	Order           string  `json:"Order,omitempty"` // start-first | stop-first
 }
 
 // NetworkAttachmentConfig references an attachable network.

@@ -187,6 +187,11 @@ func validateUpdate(prefix string, u UpdateConfig) []string {
 	default:
 		p = append(p, fmt.Sprintf("%s.failureAction %q invalid", prefix, u.FailureAction))
 	}
+	switch u.Order {
+	case "", "start-first", "stop-first":
+	default:
+		p = append(p, fmt.Sprintf("%s.order %q invalid (want start-first or stop-first)", prefix, u.Order))
+	}
 	for _, f := range []struct{ name, val string }{
 		{"delay", u.Delay}, {"monitor", u.Monitor},
 	} {

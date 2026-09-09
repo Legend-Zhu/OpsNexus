@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/usage"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/usage"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // fakeNotifier 预算通知捕获器。

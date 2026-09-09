@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/config"
 )
 
 // HTTPRequestTool HTTP 请求工具

@@ -9,11 +9,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/agent"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/mcp"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/provider"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/tool"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/agent"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/mcp"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/provider"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/tool"
 )
 
 // AnthropicHandler Anthropic 格式接口处理器

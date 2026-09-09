@@ -1,6 +1,6 @@
-# OpsGaurd Worker
+# OpsGuard Worker
 
-Node agent for the OpsGaurd intelligent-ops platform: a Rancher-like container
+Node agent for the OpsGuard intelligent-ops platform: a Rancher-like container
 orchestrator for **Docker Swarm**, plus health monitoring and an MCP server for
 LLM agents. Design doc: `docs/Worker-设计方案.md`.
 

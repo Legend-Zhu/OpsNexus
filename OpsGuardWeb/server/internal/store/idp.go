@@ -1,4 +1,4 @@
-// Persistence for the OpsGaurd IdP (OIDC provider): OIDC clients (RPs),
+// Persistence for the OpsGuard IdP (OIDC provider): OIDC clients (RPs),
 // one-shot authorization codes, access-token jti records, refresh tokens,
 // JWT signing keys, and SSO sessions. All stored as JSON under the IdP
 // buckets declared in store.go (schema v2).
@@ -325,7 +325,7 @@ func (s *Store) ListSigningKeys() ([]*SigningKeyRecord, error) {
 // --- IdP SSO 会话 ---
 
 // IDPSession 是 IdP 端的 SSO 会话（cookie opsguard_idp_sid -> 记录）。
-// 用户在 OpsGaurd 登录一次后，多个 RP 跳 /authorize 时凭此免再登录。
+// 用户在 OpsGuard 登录一次后，多个 RP 跳 /authorize 时凭此免再登录。
 type IDPSession struct {
 	SID        string    `json:"sid"`
 	UserID     string    `json:"user_id"`

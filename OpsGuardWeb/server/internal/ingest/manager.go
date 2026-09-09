@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // WorkerClientBuilder returns a fresh event subscriber handle for a cluster

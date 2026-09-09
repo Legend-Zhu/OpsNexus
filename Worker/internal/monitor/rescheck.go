@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // resCheck samples the CPU/memory usage of a service's task containers (via

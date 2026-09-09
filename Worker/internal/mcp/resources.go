@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )

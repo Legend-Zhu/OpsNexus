@@ -13,14 +13,14 @@ import (
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	ainexusserver "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/server"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexusrt"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/alertrule"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/cluster"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/notify"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/patrol"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/registry"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	ainexusserver "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/server"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexusrt"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/alertrule"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/cluster"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/notify"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/patrol"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/registry"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // Version MCP Server 版本（P1 硬编码；后续随构建注入）。
@@ -28,7 +28,7 @@ const Version = "1.0.0"
 
 // serverInstructions 给外部助手的运行手册（工具选择/破坏性操作守则/协同
 // 排障用法）。常量化便于测试守护关键守则。
-const serverInstructions = "OpsGaurd 智能运维平台管理 MCP。能力：项目/集群纳管/服务部署与治理/zip 构建镜像/告警排查/巡检/告警规则/通知。" +
+const serverInstructions = "OpsGuard 智能运维平台管理 MCP。能力：项目/集群纳管/服务部署与治理/zip 构建镜像/告警排查/巡检/告警规则/通知。" +
 	"所有集群类工具都要求 cluster 参数，先用 cluster_list 查可用集群名。" +
 	"构建镜像流程固定为：build_upload_begin 拿票据 → curl 直传 zip（票据仅一次性）→ build_submit。" +
 	"部署用 service_deploy（config 为 Worker YAML，镜像引用 registry.opsguard/<name>:<tag>），" +
@@ -97,7 +97,7 @@ func New(deps Deps) *Handler {
 
 	srv := mcp.NewServer(&mcp.Implementation{
 		Name:    "opsguard",
-		Title:   "OpsGaurd",
+		Title:   "OpsGuard",
 		Version: Version,
 	}, &mcp.ServerOptions{
 		Instructions: serverInstructions,

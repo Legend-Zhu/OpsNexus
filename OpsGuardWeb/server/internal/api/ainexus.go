@@ -9,10 +9,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	ainexusrt "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexusrt"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/agent"
-	ainexusserver "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/server"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/usage"
+	ainexusrt "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexusrt"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/agent"
+	ainexusserver "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/server"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/usage"
 )
 
 // --- AiNexus 整合（内嵌网关，非独立服务） ---
@@ -25,7 +25,7 @@ import (
 
 // AINexusChat godoc: POST /api/v1/ainexus/chat
 // 进程内调用内嵌 AiNexus 网关的 OpenAI 格式对话接口（SSE 流式）。
-// OpsGaurd 扩展字段（可选）：alert_id —— 关联告警时服务端拉取证据
+// OpsGuard 扩展字段（可选）：alert_id —— 关联告警时服务端拉取证据
 // （事件/审计/日志）组装会话前缀注入，支持多轮追问（每轮前置，证据上下文
 // 不丢失）；use_mcp —— 动态连接集群 Worker MCP 供 Agent 采证；cluster ——
 // 自由提问显式指定目标集群（前端下拉）。未显式指定时从用户消息按集群
@@ -51,7 +51,7 @@ func (h *Handlers) AINexusChat(c *gin.Context) {
 		return
 	}
 
-	// OpsGaurd 扩展字段（剥离后再透传给网关）
+	// OpsGuard 扩展字段（剥离后再透传给网关）
 	alertID, _ := req["alert_id"].(string)
 	delete(req, "alert_id")
 	useMCP, _ := req["use_mcp"].(bool)

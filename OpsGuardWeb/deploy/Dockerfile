@@ -1,7 +1,7 @@
-# OpsGaurdWeb 管理端一体化镜像（Go 后端 + 前端 dist 静态托管 + 内嵌镜像仓库）。
+# OpsGuardWeb 管理端一体化镜像（Go 后端 + 前端 dist 静态托管 + 内嵌镜像仓库）。
 #
-# 构建上下文为 OpsGaurdWeb/ 目录：
-#   cd OpsGaurdWeb
+# 构建上下文为 OpsGuardWeb/ 目录：
+#   cd OpsGuardWeb
 #   docker build -t opsguard-server:1.0.0 -f deploy/Dockerfile .
 #
 # 前端产物直接使用已构建的 web/dist（先在本地 npm run build）。

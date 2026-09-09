@@ -20,7 +20,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/gin-gonic/gin"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // newTestService 构造一个绑定临时 LevelDB 的 IdP Service，issuer 指向 httptest server。
@@ -137,7 +137,7 @@ func TestFullAuthCodeFlow(t *testing.T) {
 
 	client := cookieClient(t)
 
-	// 1. 模拟用户已在 OpsGaurd 登录 → 建立 IdP 会话（写 cookie）。
+	// 1. 模拟用户已在 OpsGuard 登录 → 建立 IdP 会话（写 cookie）。
 	//    通过构造一个 recorder 调用 EstablishSession 把 cookie 注入 jar。
 	gin.SetMode(gin.TestMode)
 	w := gin.New()

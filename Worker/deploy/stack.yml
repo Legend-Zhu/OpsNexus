@@ -1,4 +1,4 @@
-# Deploy the OpsGaurd Worker to every node of a Docker Swarm (global service).
+# Deploy the OpsGuard Worker to every node of a Docker Swarm (global service).
 #
 # Each node runs a Worker:
 #   - manager nodes: orchestration API + MCP + per-node local API

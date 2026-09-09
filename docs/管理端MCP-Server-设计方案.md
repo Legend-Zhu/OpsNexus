@@ -3,7 +3,7 @@
 > 版本：v0.5（终稿）
 > 日期：2026-09-07（v0.1 设计；同日 P1 + P2 + P3 全部实现落地）
 > 状态：**已完成**——60 工具 + 5 resources + RFC 9728 元数据 + IdP token 回退接入 + exec 三重防护 + CIDR 白名单 + 运营页；全链路冒烟测试守护
-> 关联：`docs/管理端MCP-使用手册.md`（**使用/运维手册**）、`Worker/internal/mcp/`（Worker MCP Server 先例，20 工具）、《AiNexus-Skill与MCP-设计方案.md》（**客户端**侧 MCP 管理，本方案的镜像篇）、《OpsGaurd-系统技术总览.md》§5.4（MCP 双向使用）
+> 关联：`docs/管理端MCP-使用手册.md`（**使用/运维手册**）、`Worker/internal/mcp/`（Worker MCP Server 先例，20 工具）、《AiNexus-Skill与MCP-设计方案.md》（**客户端**侧 MCP 管理，本方案的镜像篇）、《OpsGuard-系统技术总览.md》§5.4（MCP 双向使用）
 
 ### 附：P1 实现落点（与设计条目对照）
 
@@ -152,9 +152,9 @@ package mcpserver
 func New(deps Deps, log *slog.Logger) (*Handler, error) {
     h := &Handler{deps: deps, log: log}
     srv := mcp.NewServer(&mcp.Implementation{
-        Name: "opsguard", Title: "OpsGaurd", Version: "1.0.0", // P1 硬编码，后续随构建注入
+        Name: "opsguard", Title: "OpsGuard", Version: "1.0.0", // P1 硬编码，后续随构建注入
     }, &mcp.ServerOptions{
-        Instructions: "OpsGaurd 平台管理 MCP。所有集群类工具都要求 cluster 参数（先用 cluster_list 查名称）。" +
+        Instructions: "OpsGuard 平台管理 MCP。所有集群类工具都要求 cluster 参数（先用 cluster_list 查名称）。" +
             "破坏性操作（cluster_remove / project_delete / service_remove / service_scale 到 0 / image_delete）" +
             "要求 confirm=true，助手必须先向用户复述影响并得到确认后再传 confirm=true。",
         Logger: log,

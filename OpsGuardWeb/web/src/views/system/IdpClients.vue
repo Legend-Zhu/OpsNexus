@@ -1,6 +1,6 @@
 <template>
   <el-alert type="info" :closable="false" class="mb"
-    title="身份提供者（OpsGaurd 作为 OIDC IdP）"
+    title="身份提供者（OpsGuard 作为 OIDC IdP）"
     description="其他系统（企业内业务应用、Worker/MCP 工具）可跳转 /api/v1/idp/authorize 到本系统完成认证。在此注册 client（依赖方），对接方按 OIDC 授权码 + PKCE 接入（discovery: /.well-known/openid-configuration）。需 server.yaml 配 idp.enabled 启用。" />
 
   <el-table :data="clients" empty-text="尚未注册 client（或 IdP 未启用）" v-loading="loading">

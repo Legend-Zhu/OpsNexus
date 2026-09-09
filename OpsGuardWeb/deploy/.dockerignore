@@ -1,4 +1,4 @@
-# 构建上下文忽略项（OpsGaurdWeb/）
+# 构建上下文忽略项（OpsGuardWeb/）
 server/data
 web/node_modules
 web/dist/*.map

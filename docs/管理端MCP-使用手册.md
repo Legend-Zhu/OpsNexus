@@ -2,14 +2,14 @@
 
 > 版本：v1.0
 > 日期：2026-09-07
-> 适用：OpsGaurd 管理端（server）开启 `mcp:` 配置后的版本
-> 关联：`docs/管理端MCP-Server-设计方案.md`（设计定稿 v0.5，实现落点对照）、《OpsGaurd-场景操作手册.md》（页面操作侧）
+> 适用：OpsGuard 管理端（server）开启 `mcp:` 配置后的版本
+> 关联：`docs/管理端MCP-Server-设计方案.md`（设计定稿 v0.5，实现落点对照）、《OpsGuard-场景操作手册.md》（页面操作侧）
 
 ---
 
 ## 一、这是什么
 
-管理端 MCP Server 把 OpsGaurd 的全部管理能力（项目、集群纳管、服务部署、镜像构建、告警排查、巡检、告警规则、通知、命令执行）暴露为标准 **MCP（Model Context Protocol）** 端点。任何支持 MCP 的 AI 助手——**ZCode、Claude Desktop、Cursor 等**——配置一次后，即可用自然语言完成完整运维闭环：
+管理端 MCP Server 把 OpsGuard 的全部管理能力（项目、集群纳管、服务部署、镜像构建、告警排查、巡检、告警规则、通知、命令执行）暴露为标准 **MCP（Model Context Protocol）** 端点。任何支持 MCP 的 AI 助手——**ZCode、Claude Desktop、Cursor 等**——配置一次后，即可用自然语言完成完整运维闭环：
 
 > "新建项目 demo，把 10.0.1.5 纳管为 prod 集群（gRPC 9080 / HTTP 8080），把 gw.zip 构建成镜像 gw:v1，然后在 prod 上部署 gateway 服务跑 2 个副本、8080 对外。"
 >

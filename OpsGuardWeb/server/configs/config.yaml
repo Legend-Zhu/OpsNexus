@@ -1,4 +1,4 @@
-# OpsGaurdWeb 管理端配置示例
+# OpsGuardWeb 管理端配置示例
 # 复制为 config.local.yaml 使用
 
 server:
@@ -21,7 +21,7 @@ auth:
   #     scopes: []                                    # 默认 profile email（openid 恒包含）
   #     default_role: "viewer"                        # 新 SSO 用户默认角色（首个用户自动 admin）
 
-# IdP（OpsGaurd 自身作为 OIDC 身份提供者）：其他系统（企业内业务应用、Worker/MCP 工具）
+# IdP（OpsGuard 自身作为 OIDC 身份提供者）：其他系统（企业内业务应用、Worker/MCP 工具）
 # 可跳转 /api/v1/idp/authorize 到本系统完成认证。启用后自动开启认证中间件并播种 admin。
 # 工作流：管理员在「系统设置 → 身份提供者」注册 client（redirect_uri/secret/PKCE）→
 # 对接方按 OIDC 授权码+PKCE 流接入（discovery: /.well-known/openid-configuration）。

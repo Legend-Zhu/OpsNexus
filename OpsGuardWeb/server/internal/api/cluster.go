@@ -1,4 +1,4 @@
-// Package api holds the HTTP handlers of the OpsGaurdWeb management plane.
+// Package api holds the HTTP handlers of the OpsGuardWeb management plane.
 // Cluster registry handlers (P1) read/write via cluster.Service — the store
 // layer persists to LevelDB, and probing refreshes online/offline status.
 package api
@@ -9,8 +9,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/cluster"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/cluster"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // --- 集群管理 ---

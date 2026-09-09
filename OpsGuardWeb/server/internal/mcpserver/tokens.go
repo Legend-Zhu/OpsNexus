@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // TokenView 管理 API 的 token 视图（绝不含 secret 原文/摘要）。

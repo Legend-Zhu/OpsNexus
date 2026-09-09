@@ -13,8 +13,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/mlops"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/mlops"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // resolveTargetCluster 解析自由提问的目标集群。优先级：显式指定（前端下拉 /
@@ -150,7 +150,7 @@ func (h *Handlers) chatSystemPrefix(data mlops.ChatData) string {
 // 模板 builtinChatSystemTpl 逐字节一致——修改任一侧必须同步）。
 func builtinChatSystemPrefix(data mlops.ChatData) string {
 	var b strings.Builder
-	b.WriteString("你是 OpsGaurd 智能运维平台的 AI 排查助手，运行在管理面，可通过各集群 Worker 的 MCP 工具对纳管集群做实时采证与受控操作。\n\n")
+	b.WriteString("你是 OpsGuard 智能运维平台的 AI 排查助手，运行在管理面，可通过各集群 Worker 的 MCP 工具对纳管集群做实时采证与受控操作。\n\n")
 
 	if len(data.Clusters) > 0 {
 		b.WriteString("【纳管集群目录】\n")

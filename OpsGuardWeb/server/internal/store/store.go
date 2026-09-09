@@ -35,7 +35,7 @@ const (
 	BucketCursor        = "cursor"        // 事件/审计订阅游标（cluster -> last_seq）
 	BucketSvcCfg        = "svccfg"        // 服务配置快照（cluster/service -> 部署时 config YAML，编辑预填用）
 
-	// IdP（OpsGaurd 作为 OIDC 身份提供者）相关 bucket。v2 新增，无历史数据迁移。
+	// IdP（OpsGuard 作为 OIDC 身份提供者）相关 bucket。v2 新增，无历史数据迁移。
 	BucketClient        = "idpclient"  // OIDC client（RP）注册表
 	BucketAuthCode      = "idpcode"    // 授权码（一次性，短 TTL）
 	BucketAccessToken   = "idpatoken"  // access token jti（用于 introspect / 吊销）

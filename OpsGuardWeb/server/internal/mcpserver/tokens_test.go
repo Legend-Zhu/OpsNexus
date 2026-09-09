@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 func newTokenTestHandler(t *testing.T, seeds []TokenConfig) (*Handler, *store.Store) {

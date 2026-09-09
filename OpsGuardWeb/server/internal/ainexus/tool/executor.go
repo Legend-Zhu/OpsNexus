@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/config"
 )
 
 // CommandExecutor 命令执行工具

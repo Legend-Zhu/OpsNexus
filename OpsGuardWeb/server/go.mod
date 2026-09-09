@@ -1,4 +1,4 @@
-module gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server
+module gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server
 
 go 1.25.5
 

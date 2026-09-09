@@ -1,4 +1,4 @@
-# OpsGaurd Worker agent configuration — safe-by-default.
+# OpsGuard Worker agent configuration — safe-by-default.
 # Copy to /etc/opsguard/agent-config.yaml on every swarm node and mount it into
 # the worker container (see deploy/stack.yml).
 

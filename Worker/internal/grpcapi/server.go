@@ -1,4 +1,4 @@
-// Package grpcapi implements the Worker side of the OpsGaurd management gRPC
+// Package grpcapi implements the Worker side of the OpsGuard management gRPC
 // service (proto/opsguard.proto). It is a thin adapter over the existing
 // orchestrator / monitor / audit / nodeagent logic — the HTTP management API
 // and this gRPC service expose the same capabilities, just over different
@@ -16,12 +16,14 @@ import (
 	"sync"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/grpcapi/pb"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/monitor"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/nodeagent"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/orchestrator"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/grpcapi/pb"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/monitor"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/nodeagent"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/orchestrator"
+
+	"gopkg.in/yaml.v3"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -119,12 +121,26 @@ func (s *Server) GetService(ctx context.Context, req *pb.GetServiceRequest) (*pb
 	}
 	svcJSON, _ := json.Marshal(d.Service)
 	tasksJSON, _ := json.Marshal(d.Tasks)
+	// Reverse-translate the live spec into config YAML so the edit dialog
+	// prefills reality, not a stale snapshot; a save-without-changes then
+	// hits Update's no-op guard instead of rolling the service.
+	cfgYaml := ""
+	if cfg, rerr := orchestrator.ReverseTranslate(d.Service); rerr == nil {
+		if b, merr := yaml.Marshal(cfg); merr == nil {
+			cfgYaml = string(b)
+		} else {
+			s.log.Warn("reverse config marshal", "service", req.GetName(), "err", merr)
+		}
+	} else {
+		s.log.Warn("reverse translate for prefill", "service", req.GetName(), "err", rerr)
+	}
 	return &pb.ServiceDetail{
 		ServiceJson: svcJSON,
 		TasksJson:   tasksJSON,
 		Running:     int32(d.Running),
 		Desired:     int32(d.Desired),
 		Healthy:     int32(d.Healthy),
+		ConfigYaml:  cfgYaml,
 	}, nil
 }
 

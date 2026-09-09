@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/provider"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/provider"
 )
 
 // Metered 包装一个 provider.Provider：每次底层调用（非流式一次、流式

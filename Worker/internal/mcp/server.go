@@ -14,11 +14,11 @@ import (
 	"net/http"
 	"os"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/monitor"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/orchestrator"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/version"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/monitor"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/orchestrator"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/version"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -49,10 +49,10 @@ func NewWithAudit(orch *orchestrator.Orchestrator, mon *monitor.Manager, cli doc
 
 	srv := mcp.NewServer(&mcp.Implementation{
 		Name:    "opsguard-worker",
-		Title:   "OpsGaurd Worker",
+		Title:   "OpsGuard Worker",
 		Version: version.Version,
 	}, &mcp.ServerOptions{
-		Instructions: "OpsGaurd Worker MCP server. Deploy and operate Docker Swarm services, " +
+		Instructions: "OpsGuard Worker MCP server. Deploy and operate Docker Swarm services, " +
 			"and query health events. Destructive operations (remove_service, " +
 			"scale_service to 0) require confirm=true.",
 		Logger: log,

@@ -1,4 +1,4 @@
-# Multi-stage build for the OpsGaurd Worker.
+# Multi-stage build for the OpsGuard Worker.
 #
 # The Worker is deployed as a swarm service that mounts the host's
 # /var/run/docker.sock, so the runtime image only needs the static binary.

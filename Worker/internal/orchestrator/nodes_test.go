@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // fakeDocker is a minimal docker.Client fake for the node-aggregation timing

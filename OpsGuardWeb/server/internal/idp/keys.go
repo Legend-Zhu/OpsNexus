@@ -1,4 +1,4 @@
-// Package idp implements OpsGaurd as an OIDC / OAuth 2.1 identity provider.
+// Package idp implements OpsGuard as an OIDC / OAuth 2.1 identity provider.
 // It exposes standard endpoints (discovery, JWKS, authorize, token, userinfo,
 // logout) so that other systems — internal business apps and Worker/MCP
 // tools — can redirect here for authentication.
@@ -9,7 +9,7 @@
 //   - Authorization codes are one-shot, short-lived, stored in LevelDB.
 //   - Refresh tokens are opaque random strings persisted server-side.
 //   - An IdP SSO session cookie (opsguard_idp_sid) lets a user logged into
-//     OpsGaurd authorize multiple RPs without re-entering credentials.
+//     OpsGuard authorize multiple RPs without re-entering credentials.
 //   - PKCE is required for public clients and accepted for confidential ones.
 package idp
 
@@ -23,7 +23,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // SigningKeys 管理 IdP 的 JWT 签名 RSA 密钥：私钥签名、公钥以 JWKS 发布。

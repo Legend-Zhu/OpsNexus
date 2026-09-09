@@ -2,13 +2,13 @@
 
 > 版本：v0.2（草案）
 > 日期：2026-08-06
-> 状态：调研完成，待评审（历史方案文档；2026-08-21 已按当前代码复核并修正明显漂移，实现现状以《OpsGaurd-系统技术总览.md》为准）
+> 状态：调研完成，待评审（历史方案文档；2026-08-21 已按当前代码复核并修正明显漂移，实现现状以《OpsGuard-系统技术总览.md》为准）
 
 > **v0.2 变更摘要**：管理端↔Worker 的管理 API 从 **HTTP 改为 gRPC**。事件/审计投递由 webhook 推送改为 **gRPC 双向流订阅**（server 发起连接，顺网络策略方向）；`EventStore`/`audit.Store` 由内存 ring buffer 改为 **SQLite 持久化队列**；Worker 拆为**双端口**（HTTP 仅留 `/mcp` + `/healthz` + node 本地 API，gRPC 承载完整 `ManagementService`）；leader 写转发由 HTTP `ProxyWriteToLeader` 改为 **gRPC internal client**；新增 `internal/grpcapi`、`internal/authz/grpc.go`，移除 `internal/monitor/webhook.go`、`internal/orchestrator/api.go`、`ProxyWriteToLeader` 及 `/api/v1/events`/`/api/v1/audit`/`/api/v1/services*` 管理 HTTP 路由。MCP 端点（`/mcp`）、node 本地 API（`/api/v1/local/*`）、Docker 直连客户端不变。
 
 ## 一、背景与目标
 
-OpsGaurd 定位为"智能运维全链路自动化平台"。`Worker` 是部署在被纳管 Docker 主机上的核心组件，承担三类职责：
+OpsGuard 定位为"智能运维全链路自动化平台"。`Worker` 是部署在被纳管 Docker 主机上的核心组件，承担三类职责：
 
 | 模块 | 职责 | 对标 |
 |---|---|---|
@@ -16,7 +16,7 @@ OpsGaurd 定位为"智能运维全链路自动化平台"。`Worker` 是部署在
 | ② 监控 | 根据配置，监控 **端口连通性 / 接口异常 / 日志异常 / 资源使用** | 内置轻量监控探针 |
 | ③ MCP | 暴露 MCP（Model Context Protocol）Server，供 Agent 调用编排与监控能力 | 让 LLM Agent 可运维集群 |
 
-**为什么选 Docker Swarm 而非 Kubernetes**：Swarm 原生内置于 Docker 引擎，`docker swarm init` 一条命令成集群，无额外控制面组件，运维与学习成本低，服务模型（副本/滚动更新/回滚/健康检查/资源限制/overlay 网络/secret）已覆盖大多数无状态与轻量有状态场景，契合 OpsGaurd"轻量、快速起步"的定位。大规模/Operator/复杂调度场景才需 K8s，不在 Worker 当前目标内。
+**为什么选 Docker Swarm 而非 Kubernetes**：Swarm 原生内置于 Docker 引擎，`docker swarm init` 一条命令成集群，无额外控制面组件，运维与学习成本低，服务模型（副本/滚动更新/回滚/健康检查/资源限制/overlay 网络/secret）已覆盖大多数无状态与轻量有状态场景，契合 OpsGuard"轻量、快速起步"的定位。大规模/Operator/复杂调度场景才需 K8s，不在 Worker 当前目标内。
 
 **调研结论速览**（详见附录 A/B）：
 - Docker Swarm：服务全生命周期走 `POST /services/create`、`POST /services/{id}/update`、`DELETE /services/{id}`、`GET /services/{id}/logs`；就绪判据=任务 `State==running` 且 `DesiredState==running` 且副本数达标 + 容器 `Health.Status==healthy`；官方 Go SDK `github.com/docker/docker/client` 为 Tier-1。
@@ -49,7 +49,7 @@ Worker 以 **Docker Swarm 全局服务（global service）** 形式部署到所�
 └─────────────────┬───────────────────────────────────────────────────────────┘
                   │ gRPC（双向流：server 发起 SubscribeEvents/SubscribeAudit）
         ┌─────────┴─────────┐
-        │  OpsGaurdWeb（管理端）│  ──▶ ManagementService RPC（config 下发、事件流回推）
+        │  OpsGuardWeb（管理端）│  ──▶ ManagementService RPC（config 下发、事件流回推）
         └───────────────────┘
                   ▲
                   │ MCP（Streamable HTTP + OAuth2.1）
@@ -119,7 +119,7 @@ Worker 单二进制（Go）
 
 ### 2.3 数据流
 
-1. **部署流**：OpsGaurdWeb 调 gRPC `ManagementService.Deploy`（带 config）→ leader manager-role Worker → `translator` 转 `swarm.ServiceSpec` → `cli.ServiceCreate` → swarm 调度 task 到各节点 → 各节点 Worker 观察本地 task → 就绪/异常事件 → `EventStore.Add` → gRPC `SubscribeEvents` 流回推管理端（管理端 ack seq 后 Worker GC）→ 回写部署结果。非 leader manager 收到 Deploy 等写 RPC 时，经 gRPC 内部客户端转发到 leader `:9080`（携带原 bearer token，保持审计 actor 一致）。
+1. **部署流**：OpsGuardWeb 调 gRPC `ManagementService.Deploy`（带 config）→ leader manager-role Worker → `translator` 转 `swarm.ServiceSpec` → `cli.ServiceCreate` → swarm 调度 task 到各节点 → 各节点 Worker 观察本地 task → 就绪/异常事件 → `EventStore.Add` → gRPC `SubscribeEvents` 流回推管理端（管理端 ack seq 后 Worker GC）→ 回写部署结果。非 leader manager 收到 Deploy 等写 RPC 时，经 gRPC 内部客户端转发到 leader `:9080`（携带原 bearer token，保持审计 actor 一致）。
 2. **监控流**：各 checker 周期性探活/采集 → 命中阈值 → `EventStore.Add`（SQLite，分配单调 `seq`）→ 管理端通过已建立的 `SubscribeEvents` 双向流收到事件（阻塞式 `WaitNew(lastSeen)` 在有新事件时唤醒）→ 管理端回 `Ack(seq)` 后 Worker `GC`；MCP 侧（若启用 `subscriptions/listen`）走 SSE 通知订阅方拉取。
 3. **Agent 流**：Agent `tools/call` → MCP Server（`/mcp`，Streamable HTTP）→ 调 orchestrator/monitor 能力 → 返回 `structuredContent`。
 
@@ -217,6 +217,7 @@ config 是 Worker 的"单一事实来源"，同时驱动编排与监控。设计
 service:
   name: my-app
   image: registry.example.com/my-app:v1.2.3
+  hostname: "{{.Node.Hostname}}"   # 可选；swarm 模板原样透传（global 服务按节点命名）
   mode: replicated          # replicated | global
   replicas: 3               # mode=replicated 时生效
 
@@ -267,6 +268,7 @@ service:
     failureAction: rollback   # pause | continue | rollback
     monitor: 30s
     maxFailureRatio: 0.0
+    order: start-first        # start-first | stop-first（缺省 stop-first）
   rollback:                    # 同 update 字段
     parallelism: 1
     failureAction: pause
@@ -302,6 +304,7 @@ monitoring:
 | Config 字段 | swarm.ServiceSpec 路径 | 备注 |
 |---|---|---|
 | `image` | `TaskTemplate.ContainerSpec.Image` | |
+| `hostname` | `TaskTemplate.ContainerSpec.Hostname` | swarm 模板原样透传（`{{.Node.Hostname}}`/`{{.Task.Slot}}`）；**必须可往返**——缺了它全量替换会丢 stack 部署的 worker 每节点主机名 |
 | `imagePullPolicy` | `TaskTemplate.PullMode` | `always`→`always`，`missing`→`missing`，`never`→`never` |
 | `registryAuth.secretRef` | `TaskTemplate.ContainerSpec.Secrets` + `AuthConfig` | 拉取前用 `cli.RegistryLogin` 或 secret 注入 |
 | `mode`/`replicas` | `Mode.Replicated.Replicas` / `Mode.Global` | |
@@ -314,7 +317,7 @@ monitoring:
 | `healthcheck` | `ContainerSpec.Healthcheck` | `Test`/`Interval`/`Timeout`/`StartPeriod`/`StartInterval`/`Retries`，Duration 用 `time.Duration`（Go SDK 接受，序列化为纳秒） |
 | `placement.constraints` | `TaskTemplate.Placement.Constraints` | |
 | `placement.preferences` | `TaskTemplate.Placement.Preferences` | `spread=<label>` |
-| `update.*` | `UpdateConfig` | `Parallelism`/`Delay`/`FailureAction`/`Monitor`/`MaxFailureRatio` |
+| `update.*` | `UpdateConfig` | `Parallelism`/`Delay`/`FailureAction`/`Monitor`/`MaxFailureRatio`/`Order` |
 | `rollback.*` | `RollbackConfig` | 字段同 UpdateConfig |
 | `restart.*` | `TaskTemplate.RestartPolicy` | `Condition`/`Delay`/`MaxAttempts`/`Window` |
 | `logDriver` | `TaskTemplate.LogDriver` | `Name`/`Options` |
@@ -348,11 +351,15 @@ new → allocated → pending → assigned → accepted → preparing → ready 
 - `pending` 长期停留 → 多半是节点全 drain、预留内存不足、placement 约束无法满足。
 - `failed` → 取 `Task.Status.Err` + 容器退出码定位。
 
-**滚动更新**：gRPC `Update`（新 config）→ `ServiceUpdate`（带 `version`=上次 inspect 的 `Version.Index`，乐观并发）→ swarm 按 `UpdateConfig` 滚动。`failureAction=rollback` 时失败自动回滚；也可主动调 `Rollback`。
+**滚动更新（三段式，2026-09-09）**：gRPC `Update`（新 config）按序执行——
+① **no-op 保护**：`Translate(ReverseTranslate(live))` 与新 spec 深度相等且未携带监控块 → 直接返回 done，不下发（页面"未改内容保存"零副作用；带监控块永远走更新，告警规则级联停用依赖此语义）；
+② **预拉**（仅镜像变化时）：在运行副本节点逐节点预拉新镜像（走镜像中继，`runPullFanout`，单节点上限 30m），任一失败即中止、服务原样不动；
+③ **切换**：`ServiceUpdate`（带 `version` 乐观并发）→ swarm 按 `UpdateConfig` 滚动（`failureAction=rollback` 失败自动回滚）→ 既有就绪轮询。
+配套：`ReverseTranslate`（spec→config，ApplyDefaults 归一）经 `GetService` 的 `config_yaml` 供管理端编辑预填，保证预填=线上实况；`DistributeImage` RPC 提供独立的全量预拉入口（自动化用）。
 
 **镜像拉取**：`imagePullPolicy=always` 在 create/update 前用 `cli.ImageList`+`cli.ImagePull` 预拉取（带 `RegistryAuth`），避免 task 在节点 `preparing` 阶段因拉取慢被误判超时。私有仓库凭证走 `registryAuth.secretRef`（swarm secret 存 `~/.docker/config.json`）。
 
-### 4.5 编排事件流（给 OpsGaurdWeb / Agent）
+### 4.5 编排事件流（给 OpsGuardWeb / Agent）
 
 每次 create/update/scale/restart 产生一条 `Operation` 记录：`{operationId, type, service, status: pending|healthy|failed, startedAt, finishedAt, steps:[], error}`。通过：
 - gRPC `GetOperation(operationId)` 查询；
@@ -659,7 +666,7 @@ commandPolicy:
 3. **mTLS 双向认证**（管理端↔Worker）：`-tls-cert/-tls-key/-tls-ca` 三参齐备时强制客户端证书（`RequireAndVerifyClientCert`，TLS 1.2+）。`ca.pem`/`cert.pem`/`key.pem` 权限 `0444`/`0400`，证书 `extKeyUsage` 区分 `serverAuth`/`clientAuth`，`subjectAltName` 含所有节点。与 Bearer token 可叠加（证书鉴身份 + token 鉴权限）。
 4. **Swarm 端口**：2377/TCP（manager 间）、7946/TCP+UDP（节点发现）、4789/UDP（VXLAN，仅可信网络，必要时 `--opt encrypted` 启用 IPsec ESP）。daemon 远程 API 走 2376/TLS，**禁用 2375 明文**。
 5. **autolock**：`docker swarm update --autolock=true` 保护 Raft 密钥，manager 重启需 `swarm unlock`，防密钥落盘泄露。
-6. **API/MCP 鉴权（Bearer Token）**：`auth.enabled` + `auth.tokens`（name→secret，"name@客户端IP" 作审计 actor）；HTTP 中间件（`internal/authz/authz.go`）用常量时间比较校验 `Authorization: Bearer`，包住 `/api/v1/local/*`（可执行宿主机命令）与 `/mcp`，auth 关闭时仍注入客户端 IP 作 actor（保证审计可溯源）；gRPC 侧由拦截器（`internal/authz/grpc.go`，unary + stream）从 metadata 取 `authorization: bearer` 同样校验，与 HTTP **共用同一 token 集**，包住 `:9080` 的 `ManagementService` 全部 RPC；`/.well-known/oauth-protected-resource`（RFC 9728）与 `/healthz` 公开。生产通过 `WORKER_TOKENS` env 集中分发 token。**完整 OAuth 2.1 授权码流（PKCE + AS）**：`/.well-known/oauth-protected-resource` 的 `authorization_servers` 字段现由 OpsGaurd IdP 填充（经 `OPSGUARD_IDP_ISSUER` env），MCP 客户端据此发现授权服务器走标准 PKCE 流；静态 bearer token 仍保留兜底，可平滑迁移。对接详见 `docs/IdP-接入指南.md`。
+6. **API/MCP 鉴权（Bearer Token）**：`auth.enabled` + `auth.tokens`（name→secret，"name@客户端IP" 作审计 actor）；HTTP 中间件（`internal/authz/authz.go`）用常量时间比较校验 `Authorization: Bearer`，包住 `/api/v1/local/*`（可执行宿主机命令）与 `/mcp`，auth 关闭时仍注入客户端 IP 作 actor（保证审计可溯源）；gRPC 侧由拦截器（`internal/authz/grpc.go`，unary + stream）从 metadata 取 `authorization: bearer` 同样校验，与 HTTP **共用同一 token 集**，包住 `:9080` 的 `ManagementService` 全部 RPC；`/.well-known/oauth-protected-resource`（RFC 9728）与 `/healthz` 公开。生产通过 `WORKER_TOKENS` env 集中分发 token。**完整 OAuth 2.1 授权码流（PKCE + AS）**：`/.well-known/oauth-protected-resource` 的 `authorization_servers` 字段现由 OpsGuard IdP 填充（经 `OPSGUARD_IDP_ISSUER` env），MCP 客户端据此发现授权服务器走标准 PKCE 流；静态 bearer token 仍保留兜底，可平滑迁移。对接详见 `docs/IdP-接入指南.md`。
 7. **配置脱敏**：config 中的 `env`/`secrets` 值、`registryAuth` 凭证不得进日志/事件；`slog` 统一脱敏过滤器（`internal/logging`）。
 8. **审计日志**：所有编排写操作（deploy/update/scale/restart/remove）与命令执行（exec_in_container/exec_host_command）记入 `internal/audit`（**SQLite 持久化队列**，`audit.db`），含 actor（HTTP/MCP 为 "token名@客户端IP"，auth 关闭时为客户端 IP，stdio 会话为 "stdio"）、操作、目标、结果；gRPC `ListAudit` 点查、`SubscribeAudit` 双向流回推（管理端 ack seq 后 GC）。审计与业务日志相互独立。审计 actor 在 leader 写转发场景保持一致——非 leader 转发写 RPC 时携带原 bearer token，leader 据此记录原始调用方。
 

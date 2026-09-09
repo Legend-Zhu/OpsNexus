@@ -4,7 +4,7 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/provider"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/provider"
 )
 
 // Compressor 把一段旧对话压缩成一句话纪要。

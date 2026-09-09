@@ -59,7 +59,7 @@
         </el-descriptions>
       </el-tab-pane>
 
-      <!-- 身份提供者（OpsGaurd 作为 OIDC IdP，供其他系统接入） -->
+      <!-- 身份提供者（OpsGuard 作为 OIDC IdP，供其他系统接入） -->
       <el-tab-pane label="身份提供者" name="idp">
         <IdpClients />
       </el-tab-pane>

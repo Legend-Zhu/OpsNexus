@@ -1,6 +1,6 @@
-# OpsGaurd — Intelligent Ops Automation Platform
+# OpsGuard — Intelligent Ops Automation Platform
 
-OpsGaurd unifies management of multiple **network-isolated** Docker Swarm clusters from a single control plane, covering container orchestration, monitoring & alerting, AI patrol inspections, AI troubleshooting, MLOps, and image distribution.
+OpsGuard unifies management of multiple **network-isolated** Docker Swarm clusters from a single control plane, covering container orchestration, monitoring & alerting, AI patrol inspections, AI troubleshooting, MLOps, and image distribution.
 
 The platform consists of a management server (single Go binary + Vue3 SPA) and per-cluster Workers. It relies only on a one-way "management → cluster Worker" gRPC path — clusters never need to reach back to the management side, so isolated networks require no reverse firewall holes.
 
@@ -14,14 +14,14 @@ The platform consists of a management server (single Go binary + Vue3 SPA) and p
 | AI troubleshooting | Embedded AiNexus gateway (OpenAI / Anthropic compatible endpoints), ReAct agent + MCP tools that operate clusters directly |
 | MLOps | Prompt Hub (versioned prompts), model onboarding & toggle, call-level usage metering & cost reports, monthly budgets |
 | Image registry | Embedded OCI registry (/v2 protocol); cluster docker daemons pull/push through a gRPC tunnel relay; in-page zip upload & build |
-| Identity | Local users + SSO (OIDC RP); OpsGaurd also acts as an OIDC IdP issuing tokens to in-cluster systems (e.g. r-nacos) |
+| Identity | Local users + SSO (OIDC RP); OpsGuard also acts as an OIDC IdP issuing tokens to in-cluster systems (e.g. r-nacos) |
 | Inventory management | List-based registration & periodic probing of non-swarm standalone containers / host services |
 | Audit & security | Sensitive-op audit trail, command black/white lists, log redaction, Bearer tokens + optional mTLS |
 
 ## Design Principles
 
 1. **One-way network policy** — all communication relies on the "management → Worker" one-way path. Event delivery (`SubscribeEvents` / `SubscribeAudit` bidi streams) and in-cluster access to the management IdP / registry (`Tunnel` reverse tunnel) are all driven by the server.
-2. **Zero external dependencies** — no MySQL / Redis / message queue. The management side uses embedded LevelDB, Workers use pure-Go SQLite. Deploying OpsGaurd needs nothing but Docker.
+2. **Zero external dependencies** — no MySQL / Redis / message queue. The management side uses embedded LevelDB, Workers use pure-Go SQLite. Deploying OpsGuard needs nothing but Docker.
 3. **Offline-first** — target environments are air-gapped intranets; installers, images, even proto codegen (`genpatch`) have offline paths. See `deploy/offline/` runbook.
 4. **Single-binary management server** — the server process hosts REST API, embedded AI gateway, embedded OCI registry, embedded OIDC IdP, and the SPA static files.
 
@@ -62,7 +62,7 @@ The server is always the gRPC **client**; the Worker is the server (gRPC `:9080`
 ## Repository Layout
 
 ```
-├── OpsGaurdWeb/
+├── OpsGuardWeb/
 │   ├── server/        # Management server in Go (REST API + AI gateway + OCI registry + OIDC IdP + SPA)
 │   └── web/           # Vue3 SPA frontend
 ├── Worker/            # Per-cluster Worker (Go static binary, swarm global mode)
@@ -84,19 +84,19 @@ The server is always the gRPC **client**; the Worker is the server (gRPC `:9080`
 The production form is Docker Swarm: the management server runs as a single `docker run` container (`:8080`), and each managed cluster runs one Worker per node as a swarm `global` service. Target environments are usually air-gapped; the offline install flow (docker static bundle → swarm init/join → offline image load) is documented in:
 
 - **`deploy/offline/README.md`** — offline deployment runbook (real cluster topologies and pitfalls)
-- **`docs/OpsGaurd-系统技术总览.md`** — configuration reference (`config.yaml` / `agent-config.yaml` / env vars / port matrix)
+- **`docs/OpsGuard-系统技术总览.md`** — configuration reference (`config.yaml` / `agent-config.yaml` / env vars / port matrix)
 
-For connected environments you can build and deploy directly: `OpsGaurdWeb/deploy/Dockerfile` (management server, ships with the frontend dist), `Worker/deploy/Dockerfile` (Worker).
+For connected environments you can build and deploy directly: `OpsGuardWeb/deploy/Dockerfile` (management server, ships with the frontend dist), `Worker/deploy/Dockerfile` (Worker).
 
 ## Documentation (docs/)
 
-All docs are in Chinese. Start with [OpsGaurd 系统技术总览](docs/OpsGaurd-系统技术总览.md) for the architecture, communication, storage, security, and deployment panorama, then dive into the per-subsystem design docs (Worker, web, AiNexus/MCP, MLOps, r-nacos, image tunnel relay, cluster inventory, IdP integration, K8s replacement).
+All docs are in Chinese. Start with [OpsGuard 系统技术总览](docs/OpsGuard-系统技术总览.md) for the architecture, communication, storage, security, and deployment panorama, then dive into the per-subsystem design docs (Worker, web, AiNexus/MCP, MLOps, r-nacos, image tunnel relay, cluster inventory, IdP integration, K8s replacement).
 
 ## Development & Build
 
 - **proto changes**: `proto/gen.sh` regenerates both sides; when protoc or the module proxy is unavailable, `Worker/cmd/genpatch` applies offline patches instead.
 - **Worker build**: `Worker/deploy/Dockerfile` (CGO_ENABLED=0 static), version injected via `-ldflags`.
-- **server build**: `OpsGaurdWeb/deploy/Dockerfile`, ships with `web/dist`; frontend built separately via `npm run build` (vue-tsc checks).
+- **server build**: `OpsGuardWeb/deploy/Dockerfile`, ships with `web/dist`; frontend built separately via `npm run build` (vue-tsc checks).
 - **Frontend dev**: Vite dev server (5173) under `web/`, `/api` proxied to `http://localhost:8090`.
 
 ## License
@@ -105,5 +105,5 @@ All docs are in Chinese. Start with [OpsGaurd 系统技术总览](docs/OpsGaurd-
 
 ## Mirrors
 
-- Gitee: https://gitee.com/legeosoft_legendzhu/OpsGaurd
+- Gitee: https://gitee.com/legeosoft_legendzhu/OpsGuard
 - GitHub: https://github.com/Legend-Zhu/OpsNexus

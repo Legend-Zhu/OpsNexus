@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // writeJSON writes v as JSON with the given status.

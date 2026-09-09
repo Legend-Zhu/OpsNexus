@@ -1,4 +1,4 @@
-// OpsGaurd management-plane gRPC contract between the server (OpsGaurdWeb)
+// OpsGuard management-plane gRPC contract between the server (OpsGuardWeb)
 // and the Worker agent.
 //
 // This service replaces the previous HTTP management API (workerproxy ↔
@@ -13,7 +13,7 @@
 //
 // go_package is intentionally omitted here; it is supplied per-module via
 // protoc -go_opt=Mopsguard.proto=... so the same .proto compiles into two
-// independent module paths (Worker server side, OpsGaurdWeb client side).
+// independent module paths (Worker server side, OpsGuardWeb client side).
 
 syntax = "proto3";
 
@@ -139,12 +139,18 @@ message GetServiceRequest {
 // ServiceDetail mirrors the Worker GET /api/v1/services/{name} response: the
 // raw service + tasks + running/desired/healthy counts. service_json / tasks_json
 // carry Docker-native JSON (the server already has typed decoders for them).
+// config_yaml is the LIVE spec reverse-translated into Worker config YAML
+// (defaults applied): the edit dialog prefills from it so save-without-changes
+// is provably a no-op, instead of replaying a possibly stale server-side
+// snapshot over a newer live state. Empty on reverse failure — callers fall
+// back to their snapshot.
 message ServiceDetail {
   bytes service_json = 1;
   bytes tasks_json = 2;
   int32 running = 3;
   int32 desired = 4;
   int32 healthy = 5;
+  string config_yaml = 6;
 }
 
 // ---- workload write ----

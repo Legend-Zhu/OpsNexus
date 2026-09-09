@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // WorkerPort is the default HTTP port every node-role worker listens on. The

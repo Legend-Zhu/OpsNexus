@@ -1,5 +1,5 @@
 // Command genpatch regenerates the two identical generated TunnelFrame stubs
-// (Worker + OpsGaurdWeb) after changes to proto/opsguard.proto, WITHOUT protoc.
+// (Worker + OpsGuardWeb) after changes to proto/opsguard.proto, WITHOUT protoc.
 //
 // Why: the deploy environment is offline (no protoc, no Go module proxy), yet
 // proto changes must still reach both pb packages. protoc reads the raw
@@ -29,7 +29,7 @@ import (
 	"os"
 	"strings"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/grpcapi/pb"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/grpcapi/pb"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -38,7 +38,7 @@ import (
 
 const (
 	workerPB = "internal/grpcapi/pb/opsguard.pb.go"
-	serverPB = "../OpsGaurdWeb/server/internal/workerproxy/pb/opsguard.pb.go"
+	serverPB = "../OpsGuardWeb/server/internal/workerproxy/pb/opsguard.pb.go"
 )
 
 // fieldIncrement is one field to append to TunnelFrame. Keep in sync with

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // TestMonitorConfigStoreRoundTrip Put/All/Delete 往返；禁用配置同样持久化

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/orchestrator"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/orchestrator"
 )
 
 func mkContainers() []orchestrator.NodeContainerInfo {

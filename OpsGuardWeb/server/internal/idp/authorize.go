@@ -8,10 +8,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
-// IDPSessionCookieName 是 OpsGaurd IdP SSO 会话 cookie 的名称。
+// IDPSessionCookieName 是 OpsGuard IdP SSO 会话 cookie 的名称。
 // 用户在管理端登录后写入此 cookie；/authorize 端点凭它判断是否已登录，
 // 实现跨多个 RP 的单点登录体验。
 const IDPSessionCookieName = "opsguard_idp_sid"

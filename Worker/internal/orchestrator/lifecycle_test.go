@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // fakeHealthDocker is a docker.Client fake for the cross-node healthy

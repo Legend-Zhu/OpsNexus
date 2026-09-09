@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // Translate converts a validated Config into a docker.ServiceSpec request body.
@@ -26,12 +26,13 @@ func Translate(cfg *config.Config) (docker.ServiceSpec, error) {
 
 	// ---- ContainerSpec ----
 	cs := docker.ContainerSpec{
-		Image:   s.Image,
-		Env:     s.Env,
-		Command: s.Command,
-		Args:    s.Args,
-		Dir:     s.Workdir,
-		User:    s.User,
+		Image:    s.Image,
+		Hostname: s.Hostname,
+		Env:      s.Env,
+		Command:  s.Command,
+		Args:     s.Args,
+		Dir:      s.Workdir,
+		User:     s.User,
 	}
 	for _, m := range s.Mounts {
 		cs.Mounts = append(cs.Mounts, docker.Mount{
@@ -207,6 +208,7 @@ func toDockerUpdateConfig(u *config.UpdateConfig) *docker.UpdateConfig {
 		Parallelism:     u.Parallelism,
 		FailureAction:   u.FailureAction,
 		MaxFailureRatio: u.MaxFailureRatio,
+		Order:           u.Order,
 	}
 	if d, err := time.ParseDuration(u.Delay); err == nil {
 		sc.Delay = d.Nanoseconds()

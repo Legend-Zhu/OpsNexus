@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // budgetCheckInterval 预算对账最小间隔（入账频繁时限频，避免每次调用

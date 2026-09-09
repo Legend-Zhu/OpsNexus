@@ -1,4 +1,4 @@
-// Package config loads the OpsGaurdWeb management-plane server configuration.
+// Package config loads the OpsGuardWeb management-plane server configuration.
 package config
 
 import (
@@ -8,9 +8,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	ainexuscfg "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/config"
-	mcpservercfg "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/mcpserver"
-	registrycfg "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/registry"
+	ainexuscfg "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/config"
+	mcpservercfg "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/mcpserver"
+	registrycfg "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/registry"
 )
 
 // Config is the management-plane server configuration.
@@ -30,7 +30,7 @@ type Config struct {
 	Clusters map[string]ClusterConfig `yaml:"clusters" json:"clusters"`
 	// Registry 内嵌镜像仓库(OCI /v2)+ 页面传包构建(docker CLI)。
 	Registry registrycfg.Config `yaml:"registry" json:"registry"`
-	// IdP 让 OpsGaurd 自身作为 OIDC 身份提供者，其他系统可跳转过来认证。
+	// IdP 让 OpsGuard 自身作为 OIDC 身份提供者，其他系统可跳转过来认证。
 	// nil 或 enabled=false = 不启用（默认）。详见 internal/idp。
 	IdP *IdPConfig `yaml:"idp,omitempty" json:"idp,omitempty"`
 	// Mlops MLOps 运营层（提示词/模型/费用，围绕内嵌 AiNexus 网关）。
@@ -67,7 +67,7 @@ type MlopsConfig struct {
 	Currency string `yaml:"currency" json:"currency"`
 }
 
-// IdPConfig 是 OpsGaurd 作为 OIDC IdP 的配置（独立于 auth.sso，后者是作为 RP 对接上游）。
+// IdPConfig 是 OpsGuard 作为 OIDC IdP 的配置（独立于 auth.sso，后者是作为 RP 对接上游）。
 type IdPConfig struct {
 	Enabled         bool   `yaml:"enabled" json:"enabled"`
 	Issuer          string `yaml:"issuer" json:"issuer"`                    // 对外可达地址，须 https（localhost 例外便于开发）

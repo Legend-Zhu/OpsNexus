@@ -28,8 +28,9 @@ export function categoryTagType(category?: string): 'warning' | 'primary' | 'inf
 /** 筛选器选项：标准三项 + 「其他」（兜住历史值与自定义值） */
 export const CATEGORY_FILTERS: CategoryOption[] = [...CATEGORIES, { value: 'other', label: '其他' }]
 
-/** 对象是否命中分类筛选值（'all' 由调用方短路） */
+/** 对象是否命中分类筛选值（'all' = 全部） */
 export function matchCategory(category: string | undefined, filter: string): boolean {
+  if (filter === 'all') return true
   if (filter === 'other') return !CATEGORIES.some((c) => c.value === category)
   return category === filter
 }

@@ -14,8 +14,8 @@ import (
 	"net/http"
 	"strings"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/agent"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/agent"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
 )
 
 // Middleware wraps a handler with token authentication.
@@ -25,7 +25,7 @@ type Middleware struct {
 	// PublicPaths are exempt from auth (e.g. OAuth metadata discovery,
 	// health checks). Matching is exact on the request path.
 	PublicPaths []string
-	// AuthorizationServer is the OpsGaurd IdP issuer URL advertised in the
+	// AuthorizationServer is the OpsGuard IdP issuer URL advertised in the
 	// RFC 9728 protected-resource metadata (authorization_servers field), so
 	// MCP/OAuth clients can discover where to obtain a token. Empty = omit
 	// (bearer-token-only deployments).
@@ -109,7 +109,7 @@ type ProtectedResourceMetadata struct {
 }
 
 // MetadataHandler serves the OAuth 2.1 protected-resource metadata JSON.
-// 当 Middleware 配置了 AuthorizationServer（OpsGaurd IdP issuer）时，
+// 当 Middleware 配置了 AuthorizationServer（OpsGuard IdP issuer）时，
 // 填入 authorization_servers 字段，供 MCP/OAuth 客户端按 RFC 9728 发现授权服务器。
 func MetadataHandler(m *Middleware) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

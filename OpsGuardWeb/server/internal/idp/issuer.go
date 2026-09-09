@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
-// Config 是 IdP（OpsGaurd 作为 OIDC 身份提供者）的配置。
+// Config 是 IdP（OpsGuard 作为 OIDC 身份提供者）的配置。
 type Config struct {
 	Enabled         bool   `yaml:"enabled" json:"enabled"`
 	Issuer          string `yaml:"issuer" json:"issuer"`                     // 对外可达地址，须 https（localhost 例外）

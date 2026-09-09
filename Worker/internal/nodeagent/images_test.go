@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // fakePullDocker records ImagePull calls (the only behavior pullImage needs).

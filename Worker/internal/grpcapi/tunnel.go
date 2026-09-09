@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/grpcapi/pb"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/grpcapi/pb"
 )
 
 // defaultTunnelPoolSize is the number of bidi Tunnel streams the management

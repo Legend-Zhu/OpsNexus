@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/orchestrator"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/orchestrator"
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )

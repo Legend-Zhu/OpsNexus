@@ -4,7 +4,7 @@
 > 日期：2026-08-20  
 > 状态：**已实施**——P0 兼容与计量基础、P1 结构化 Prompt Hub、P2 provider 级用量费用、P3 模型运营与预算、P4 前端与文档收尾全部落地（各分期验收项见 §十）；§十二待确认项部分已随实施落定（第 8 条页面归属已于 2026-08-21 关闭）。  
 > 修订说明：v0.3 将 MLOps 定位为围绕内嵌 AiNexus 网关的运营管理；v0.4 按当前实现校准调用边界/存储迁移/流式 usage/计量粒度/提示词结构/模型热重载/权限审计；v0.5 随实施回写实际 API 路径、bucket 布局与前端落地口径。  
-> 关联代码：`OpsGaurdWeb/server/internal/ainexus`、`internal/ainexusrt`、`internal/mlops`、`internal/api/mlops*.go`、`internal/api/ainexusconfig.go`、`internal/api/ainexus.go`、`internal/api/investigate.go`、`internal/patrol/service.go`、`internal/store`、`internal/notify`；前端 `web/src/views/mlops/`。  
+> 关联代码：`OpsGuardWeb/server/internal/ainexus`、`internal/ainexusrt`、`internal/mlops`、`internal/api/mlops*.go`、`internal/api/ainexusconfig.go`、`internal/api/ainexus.go`、`internal/api/investigate.go`、`internal/patrol/service.go`、`internal/store`、`internal/notify`；前端 `web/src/views/mlops/`。  
 
 ---
 
@@ -12,7 +12,7 @@
 
 ### 1.1 定位
 
-MLOps 是 OpsGaurd 管理面内嵌 AiNexus 网关的**运营层**，包含三块能力：
+MLOps 是 OpsGuard 管理面内嵌 AiNexus 网关的**运营层**，包含三块能力：
 
 1. **Prompt Hub**：提示词场景化、版本化、变量化、预览、激活和回滚；
 2. **模型运营**：模型启停、场景模型绑定、价格、健康和用量透视；

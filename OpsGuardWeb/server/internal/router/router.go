@@ -19,7 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/api"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/api"
 )
 
 // New builds the gin engine with all routes registered.
@@ -74,7 +74,7 @@ func New(h *api.Handlers) *gin.Engine {
 		v1.GET("/auth/sso/status", h.SSOStatus)
 		v1.GET("/auth/callback", h.SSOCallback)
 
-		// IdP（OpsGaurd 作为 OIDC 身份提供者）公开端点。
+		// IdP（OpsGuard 作为 OIDC 身份提供者）公开端点。
 		// authorize/token 靠 cookie 会话 + client 凭证/PKCE 自认证，不走 Bearer；
 		// jwks / discovery 供 RP 发现公钥与端点。注册在 AuthMiddleware 之前。
 		if idpSvc := h.IdP(); idpSvc != nil {

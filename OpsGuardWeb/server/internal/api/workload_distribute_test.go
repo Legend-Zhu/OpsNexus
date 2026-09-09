@@ -3,7 +3,7 @@ package api
 import (
 	"testing"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // TestImageWithTag 覆盖 tag 滚动更新的引用换算：带 registry host 的引用只换

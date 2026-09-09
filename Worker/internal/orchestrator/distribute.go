@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
 )
 
 // Image distribution: pre-pull an image onto the nodes BEFORE a tag cutover
@@ -103,6 +103,22 @@ func (o *Orchestrator) distributeTargets(ctx context.Context, service string, al
 		sort.Strings(ids)
 		return ids, nil
 	}
+	ids, err := o.runningNodesOf(ctx, service)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("service %q has no running tasks to derive target nodes from (scale it first, or pass all_nodes)", service)
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// runningNodesOf returns the distinct nodes where service currently has tasks
+// with DesiredState=running — the nodes a rolling update will land on. A
+// service with no such tasks returns empty, nil (callers decide whether that
+// is an error).
+func (o *Orchestrator) runningNodesOf(ctx context.Context, service string) ([]string, error) {
 	svc, err := o.cli.GetService(ctx, service)
 	if err != nil {
 		return nil, fmt.Errorf("service %q: %w", service, err)
@@ -120,17 +136,28 @@ func (o *Orchestrator) distributeTargets(ctx context.Context, service string, al
 		seen[t.NodeID] = true
 		ids = append(ids, t.NodeID)
 	}
-	if len(ids) == 0 {
-		return nil, fmt.Errorf("service %q has no running tasks to derive target nodes from (scale it first, or pass all_nodes)", service)
-	}
-	sort.Strings(ids)
 	return ids, nil
 }
 
-// runDistribution fans the pulls out concurrently (one goroutine per node;
-// the relay's blob cache collapses the tunnel traffic to one copy either
-// way) and records each outcome as an operation step.
+// runDistribution fans the pulls out via runPullFanout and turns the tally
+// into a terminal operation status.
 func (o *Orchestrator) runDistribution(op *Operation, image string, targetIDs []string, addrs, hostnames map[string]string, selfID string) {
+	failed := o.runPullFanout(op, image, targetIDs, addrs, hostnames, selfID)
+	switch {
+	case failed == 0:
+		op.SetStatus(OpStatusDone, "")
+	case failed < len(targetIDs):
+		op.SetStatus(OpStatusPartial, fmt.Sprintf("%d/%d nodes failed to pull", failed, len(targetIDs)))
+	default:
+		op.SetStatus(OpStatusFailed, fmt.Sprintf("all %d nodes failed to pull", failed))
+	}
+}
+
+// runPullFanout fans one image's pulls out concurrently (one goroutine per
+// node; the relay's blob cache collapses the tunnel traffic to one copy
+// either way), appending a step per node. Returns the number of failed nodes.
+// Shared by DistributeImage and Update's pre-pull-before-cutover phase.
+func (o *Orchestrator) runPullFanout(op *Operation, image string, targetIDs []string, addrs, hostnames map[string]string, selfID string) int {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	okCount, failCount := 0, 0
@@ -170,13 +197,5 @@ func (o *Orchestrator) runDistribution(op *Operation, image string, targetIDs []
 		}(id)
 	}
 	wg.Wait()
-
-	switch {
-	case failCount == 0:
-		op.SetStatus(OpStatusDone, "")
-	case okCount > 0:
-		op.SetStatus(OpStatusPartial, fmt.Sprintf("%d/%d nodes failed to pull", failCount, len(targetIDs)))
-	default:
-		op.SetStatus(OpStatusFailed, fmt.Sprintf("all %d nodes failed to pull", failCount))
-	}
+	return failCount
 }

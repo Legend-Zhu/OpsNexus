@@ -1,4 +1,4 @@
-// Package server embeds the AiNexus AI gateway into the OpsGaurdWeb
+// Package server embeds the AiNexus AI gateway into the OpsGuardWeb
 // management plane. Vendored from ./AiNexus (repo root) and adapted for
 // single-process embedding: the standalone HTTP layer (own port, own
 // router, own API-key auth, static /web) is stripped — the gateway's gin
@@ -18,13 +18,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/agent"
-	ainexuscfg "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/handler"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/mcp"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/provider"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/tool"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/usage"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/agent"
+	ainexuscfg "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/handler"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/mcp"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/provider"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/tool"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/usage"
 )
 
 // ScenarioPatrolSystem 巡检报告提示词场景 key（与 mlops Prompt Hub 同名约定）。
@@ -90,8 +90,8 @@ func New(cfg *ainexuscfg.Config, opts ...Option) *Server {
 		modelRoutes:    make(map[string]provider.Provider),
 		disabledModels: make(map[string]bool),
 		registry:       tool.NewRegistry(),
-		mcpMgr:         mcp.NewManager(log.New(os.Stderr, "[OpsGaurdWeb.AiNexus.MCP] ", log.LstdFlags|log.Lshortfile)),
-		logger:         log.New(os.Stderr, "[OpsGaurdWeb.AiNexus] ", log.LstdFlags|log.Lshortfile),
+		mcpMgr:         mcp.NewManager(log.New(os.Stderr, "[OpsGuardWeb.AiNexus.MCP] ", log.LstdFlags|log.Lshortfile)),
+		logger:         log.New(os.Stderr, "[OpsGuardWeb.AiNexus] ", log.LstdFlags|log.Lshortfile),
 	}
 	for _, opt := range opts {
 		opt(s)

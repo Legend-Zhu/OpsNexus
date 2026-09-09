@@ -1,4 +1,4 @@
-# OpsGaurd 系统技术总览
+# OpsGuard 系统技术总览
 
 > 伞形文档：给出平台整体架构、组件构成、通信与存储设计、安全模型、部署形态的全景图。
 > 各子系统的深入设计与实施细节见 `docs/` 目录下的专项方案文档，本文不重复展开。
@@ -9,7 +9,7 @@
 
 ### 1.1 定位
 
-OpsGaurd（智能运维全链路自动化平台）用于纳管多个**网络隔离**的 Docker Swarm 集群，在管理端统一提供以下能力：
+OpsGuard（智能运维全链路自动化平台）用于纳管多个**网络隔离**的 Docker Swarm 集群，在管理端统一提供以下能力：
 
 | 能力域 | 内容 |
 | --- | --- |
@@ -19,15 +19,15 @@ OpsGaurd（智能运维全链路自动化平台）用于纳管多个**网络隔�
 | AI 异常排查 | 内嵌 AiNexus 网关（OpenAI / Anthropic 兼容端点），ReAct agent + MCP 工具直连各集群 |
 | MLOps | Prompt Hub（版本化提示词）、模型接入与启停、call 级用量计量与费用报表、月度预算 |
 | 镜像仓库 | 管理端内嵌 OCI registry（/v2 协议），经 gRPC 隧道中继到隔离集群 pull/push |
-| 身份认证 | 本地用户 + SSO（OIDC RP）+ OpsGaurd 自身作为 OIDC IdP 向集群内系统发牌 |
+| 身份认证 | 本地用户 + SSO（OIDC RP）+ OpsGuard 自身作为 OIDC IdP 向集群内系统发牌 |
 | 纳管清单 | 非 swarm 的 standalone 容器 / 宿主机服务的清单化注册与周期探测 |
 
 ### 1.2 四个贯穿全系统的设计决策
 
-理解下面四条，就理解了 OpsGaurd 的大部分代码形态：
+理解下面四条，就理解了 OpsGuard 的大部分代码形态：
 
 1. **单向网络策略**：平台通信只依赖「管理端 → 集群 Worker」的单向通路，不需要集群反向访问管理端，隔离集群因此无需开放反向防火墙洞。一切通信由 server 发起——包括看似"推送"的事件回传（靠 server 发起的 `SubscribeEvents`/`SubscribeAudit` 双向流承载）和集群内系统访问管理端 IdP / 镜像仓库（靠 server 发起的 `Tunnel` 反向隧道承载）。
-2. **零外部依赖**：无 MySQL / Redis / 消息队列。管理端用嵌入式 LevelDB，Worker 用纯 Go SQLite，部署一套 OpsGaurd 只需要 Docker 本身。
+2. **零外部依赖**：无 MySQL / Redis / 消息队列。管理端用嵌入式 LevelDB，Worker 用纯 Go SQLite，部署一套 OpsGuard 只需要 Docker 本身。
 3. **离线优先**：目标环境为无外网内网，安装包、镜像、甚至 proto 代码生成（`genpatch`）都有离线路径。
 4. **单二进制管理端**：server 进程同时托管 REST API、内嵌 AI 网关、内嵌 OCI 仓库、内嵌 OIDC IdP 和前端 SPA 静态文件，一个容器跑完管理面。
 
@@ -71,8 +71,8 @@ OpsGaurd（智能运维全链路自动化平台）用于纳管多个**网络隔�
 
 | 组件 | 代码位置 | 形态 |
 | --- | --- | --- |
-| 管理端 server | `OpsGaurdWeb/server/` | Go 单二进制容器（含前端产物），生产 `docker run` |
-| 前端 web | `OpsGaurdWeb/web/` | Vue3 SPA，构建产物由 server 托管 |
+| 管理端 server | `OpsGuardWeb/server/` | Go 单二进制容器（含前端产物），生产 `docker run` |
+| 前端 web | `OpsGuardWeb/web/` | Vue3 SPA，构建产物由 server 托管 |
 | Worker | `Worker/` | Go 静态二进制，swarm `global` 模式每节点一个 |
 | 管理面协议 | `proto/opsguard.proto` | server ↔ Worker 的 gRPC 契约，双端各自生成 stub |
 | 离线部署 | `deploy/offline/`（runbook 入仓） | docker 静态包 + swarm init + 离线镜像 load |
@@ -87,7 +87,7 @@ OpsGaurd（智能运维全链路自动化平台）用于纳管多个**网络隔�
 
 ## 四、组件详解
 
-### 4.1 管理端 server（`OpsGaurdWeb/server/`）
+### 4.1 管理端 server（`OpsGuardWeb/server/`）
 
 入口 `cmd/server/main.go` 装配全部服务。internal 包职责：
 
@@ -108,7 +108,7 @@ OpsGaurd（智能运维全链路自动化平台）用于纳管多个**网络隔�
 | `mlops` | MLOps 运营层（Prompt Hub、用量计量、费用报表、模型启停/绑定、月度预算） |
 | `registry` | 内嵌 OCI 镜像仓库（/v2 协议 + basic auth + 页面传包构建 + retention） |
 | `auth` | 本地用户 + SSO(OIDC RP) 认证、Bearer token 中间件、admin 角色 |
-| `idp` | OpsGaurd 自身作为 OIDC 身份提供者（authorize/token/jwks/userinfo/introspect/discovery） |
+| `idp` | OpsGuard 自身作为 OIDC 身份提供者（authorize/token/jwks/userinfo/introspect/discovery） |
 | `idptunnel` | 每集群反向隧道管理器（流池、白名单路径、registry 凭据代持） |
 
 对外接口面（默认监听 `:8090`，生产容器经配置覆盖为 `:8080`）：
@@ -142,7 +142,7 @@ OpsGaurd（智能运维全链路自动化平台）用于纳管多个**网络隔�
 
 部署形态：swarm `global` 模式每节点一个，挂载 `docker.sock`、`agent-config.yaml`、`/var/lib/opsguard`（SQLite 队列）。注意 swarm 会忽略 `privileged`/`pid:host`，需要宿主机完整可见的场景用裸 `docker run`（见 `Worker/deploy/stack.yml` 注释）。
 
-### 4.3 前端 web（`OpsGaurdWeb/web/`）
+### 4.3 前端 web（`OpsGuardWeb/web/`）
 
 - 交互约定：axios 单例（`baseURL=/api`，15s 超时，请求注入 `Bearer`，401 统一清 token 跳登录，登录接口本身除外）；统一响应体 `{code,message,data}`。
 - 实时：两种 SSE——集群详情页 `EventSource` 订阅节点流（token 经 query 传，因 EventSource 不能带 header）；AI 排查对话用 `fetch` + ReadableStream 手动消费。
@@ -153,7 +153,7 @@ OpsGaurd（智能运维全链路自动化平台）用于纳管多个**网络隔�
 
 ## 五、通信设计（核心）
 
-契约文件：`proto/opsguard.proto`（`package opsguard.v1`，service `ManagementService`，25 个 RPC）。同一份 proto 编译进两个独立模块（`proto/gen.sh`，`go_package` 由各模块自备 `M` 参数注入）：Worker 侧 `Worker/internal/grpcapi/pb`（服务端），server 侧 `OpsGaurdWeb/server/internal/workerproxy/pb`（客户端），互不交叉 import。
+契约文件：`proto/opsguard.proto`（`package opsguard.v1`，service `ManagementService`，25 个 RPC）。同一份 proto 编译进两个独立模块（`proto/gen.sh`，`go_package` 由各模块自备 `M` 参数注入）：Worker 侧 `Worker/internal/grpcapi/pb`（服务端），server 侧 `OpsGuardWeb/server/internal/workerproxy/pb`（客户端），互不交叉 import。
 
 ### 5.1 方向性
 
@@ -180,7 +180,7 @@ server 始终是 gRPC **客户端**，Worker 是**服务端**（gRPC `:9080`）�
 ### 5.4 MCP 双向使用
 
 - Worker 是 **MCP 服务端**：`/mcp`（Streamable HTTP）+ stdio，暴露 20 个运维工具。
-- server 是 **MCP 客户端**：AiNexus 网关经各集群 Worker 的 `/mcp` 调工具，实现 AI 排查对集群的真实操作能力；worker 与 MCP 工具均以 OpsGaurd IdP 签发的 token 鉴权（OAuth 资源元数据端点 RFC 9728）。
+- server 是 **MCP 客户端**：AiNexus 网关经各集群 Worker 的 `/mcp` 调工具，实现 AI 排查对集群的真实操作能力；worker 与 MCP 工具均以 OpsGuard IdP 签发的 token 鉴权（OAuth 资源元数据端点 RFC 9728）。
 
 ## 六、存储设计
 
@@ -205,7 +205,7 @@ server 始终是 gRPC **客户端**，Worker 是**服务端**（gRPC `:9080`）�
 | AI 排查（AiNexus） | 前端 SSE 对话 → 内嵌网关（OpenAI/Anthropic 兼容）→ ReAct agent 调工具（含各集群 Worker MCP）→ 用量计量入 MLOps | `server/internal/ainexus`、`ainexusrt` |
 | MLOps | provider call 级计量 → 日聚合费用报表 → 模型单价快照 / 启停热重载 / 场景绑定 / 月度预算档位通知；Prompt Hub 版本化管理提示词 | `server/internal/mlops` |
 | 纳管清单（invmonitor） | 页面登记 standalone 容器/宿主机服务 → server 周期经 Worker `Check*`/`NodeContainers` 从指定节点探测 → 状态翻转进 ingest 聚合告警；与集群告警规则双向同步 | `server/internal/invmonitor` |
-| IdP / SSO | OpsGaurd 双角色：对外是 OIDC RP（SSO 登录），对内是 OIDC IdP（向 r-nacos 等集群内系统发牌，经反向隧道免开洞） | `server/internal/auth`、`idp`、`idptunnel`；`Worker/internal/idpproxy` |
+| IdP / SSO | OpsGuard 双角色：对外是 OIDC RP（SSO 登录），对内是 OIDC IdP（向 r-nacos 等集群内系统发牌，经反向隧道免开洞） | `server/internal/auth`、`idp`、`idptunnel`；`Worker/internal/idpproxy` |
 | 镜像仓库 | 页面 zip 上传 → server 内嵌 docker build → /v2 OCI 存储 → 集群经 Worker 中继 pull；retention 清理 | `server/internal/registry`；`Worker/internal/registryproxy` |
 
 ## 八、安全模型
@@ -274,5 +274,5 @@ server 始终是 gRPC **客户端**，Worker 是**服务端**（gRPC `:9080`）�
 
 - proto 变更：`proto/gen.sh` 双端生成；环境无 protoc / 无 module proxy 时，回退 `Worker/cmd/genpatch`（`genpatch.exe` 即其产物）离线给两端 pb.go 打 TunnelFrame 字段增量补丁，幂等且带 verify 往返校验。
 - Worker 构建：`Worker/deploy/Dockerfile`（golang:1.25-alpine 多阶段，CGO_ENABLED=0 静态编译，alpine 3.20 运行时）；版本号经 `-ldflags` 注入 `internal/version`。
-- server 构建：`OpsGaurdWeb/deploy/Dockerfile`，产物内含 `web/dist`；前端独立 `npm run build`（vue-tsc 校验）。
+- server 构建：`OpsGuardWeb/deploy/Dockerfile`，产物内含 `web/dist`；前端独立 `npm run build`（vue-tsc 校验）。
 - 前端开发：`web/` 下 Vite dev 5173，`/api` 代理到 `http://localhost:8090`。

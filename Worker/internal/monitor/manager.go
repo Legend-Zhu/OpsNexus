@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"sync"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // Manager owns all active monitor jobs, one per service. It implements

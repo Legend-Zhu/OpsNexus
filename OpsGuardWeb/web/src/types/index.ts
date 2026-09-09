@@ -467,7 +467,7 @@ export interface User {
   groups?: string[]
 }
 
-/** IdP Client（注册到 OpsGaurd IdP 的 OIDC 客户端 / 依赖方） */
+/** IdP Client（注册到 OpsGuard IdP 的 OIDC 客户端 / 依赖方） */
 export interface IdpClient {
   id: string
   name: string

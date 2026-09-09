@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"reflect"
 	"sync"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // Orchestrator drives service lifecycle: it translates configs, calls the
@@ -257,7 +258,22 @@ func (o *Orchestrator) Deploy(ctx context.Context, cfg *config.Config) (*Operati
 	return op, nil
 }
 
-// Update replaces a service's spec with a new config and polls convergence.
+// Update applies a new config to a service. Three-phase by design:
+//
+//  1. no-op guard — when the incoming config is config-equivalent to the LIVE
+//     spec (not to some stale text snapshot), the update is skipped entirely.
+//     A page "save without changes" must never roll a service, and must
+//     never resurrect an outdated snapshot over a newer live state. A config
+//     that carries a monitoring block never qualifies (alert-rule cascade
+//     relies on Update persisting it).
+//  2. pre-pull (image changed only) — every node currently running the
+//     service pulls the new image through the registry relay BEFORE the
+//     cutover. Any node failing aborts the switch (fail closed): a
+//     half-pulled fleet must not roll, and for opsguard_worker — the relay
+//     itself — pull-at-cutover would depend on the very task being replaced.
+//  3. cutover + readiness polling — the ordinary full-spec update.
+//
+// Phases 2/3 run in the background; the returned Operation tracks them.
 func (o *Orchestrator) Update(ctx context.Context, name string, cfg *config.Config) (*Operation, error) {
 	if err := o.ensureSwarmManager(ctx); err != nil {
 		return nil, err
@@ -270,27 +286,108 @@ func (o *Orchestrator) Update(ctx context.Context, name string, cfg *config.Conf
 	if err != nil {
 		return nil, fmt.Errorf("registry auth: %w", err)
 	}
-	if err := o.pullIfNeeded(ctx, cfg, auth); err != nil {
-		return nil, fmt.Errorf("image pull: %w", err)
-	}
-	if err := o.cli.ServiceUpdate(ctx, name, spec, auth); err != nil {
-		return nil, fmt.Errorf("service update: %w", err)
-	}
-	svc, err := o.cli.GetService(ctx, name)
+	live, err := o.cli.GetService(ctx, name)
 	if err != nil {
-		return nil, fmt.Errorf("service inspect after update: %w", err)
+		return nil, fmt.Errorf("service %q: %w", name, err)
 	}
+
+	// No-op guard: config-equivalent to the live spec AND no monitoring block
+	// in the config → skip without writing. (A monitoring block, even
+	// disabled, always flows through: the alert-rule cascade relies on Update
+	// persisting it.) ReverseTranslate failure (e.g. unmodelable spec) falls
+	// through to the ordinary update rather than silently ignoring real
+	// changes.
+	if reflect.DeepEqual(cfg.Monitoring, config.Monitoring{}) {
+		if cfgLive, rerr := ReverseTranslate(live); rerr == nil {
+			if specLive, terr := Translate(cfgLive); terr == nil && reflect.DeepEqual(specLive, spec) {
+				op := newOperation(OpUpdate, name)
+				op.ServiceID = live.ID
+				op.Replicas = replicasOf(cfg)
+				op.Mode = cfg.Service.Mode
+				op.AppendStep("config is equivalent to the live spec; nothing to update")
+				op.SetStatus(OpStatusDone, "")
+				o.store.Put(op)
+				o.auditAction(ctx, audit.ActionUpdate, name, true, "no-op (config-equivalent to live spec)")
+				return op, nil
+			}
+		}
+	}
+
 	op := newOperation(OpUpdate, name)
-	op.ServiceID = svc.ID
+	op.ServiceID = live.ID
 	op.Replicas = replicasOf(cfg)
 	op.Mode = cfg.Service.Mode
-	op.AppendStep(fmt.Sprintf("service updated (id=%s)", svc.ID))
 	o.store.Put(op)
-	go o.pollReadiness(op, svc.ID, configHasHealth(cfg))
+	// Monitoring follows the submitted config immediately (not after the
+	// background cutover): the alert-rule cascade disable path depends on the
+	// persisted state without polling the operation.
 	o.registerMonitor(cfg)
-	o.saveMonitoring(name, cfg.Monitoring)
-	o.auditAction(ctx, audit.ActionUpdate, name, true, "image="+cfg.Service.Image)
+	// An empty monitoring block means "not mentioned" — page edits prefill
+	// from the live spec which carries no monitoring, and must not wipe the
+	// monitoring registered elsewhere.
+	if !reflect.DeepEqual(cfg.Monitoring, config.Monitoring{}) {
+		o.saveMonitoring(name, cfg.Monitoring)
+	}
+	o.auditAction(ctx, audit.ActionUpdate, name, true, "submitted; image="+cfg.Service.Image)
+	go o.executeUpdate(op, live, spec, cfg, auth)
 	return op, nil
+}
+
+// executeUpdate is Update's background phase: manager-local pull (private
+// registries), fleet-wide pre-pull on image change, cutover, readiness poll.
+func (o *Orchestrator) executeUpdate(op *Operation, live docker.Service, spec docker.ServiceSpec, cfg *config.Config, auth string) {
+	ctx := context.Background()
+	name := live.Spec.Name
+
+	// Manager-local pull when auth is configured or policy demands it — same
+	// semantics as the old synchronous path, now surfaced as an op failure
+	// instead of an RPC error.
+	if err := o.pullIfNeeded(ctx, cfg, auth); err != nil {
+		op.AppendStep("image pull: " + err.Error())
+		op.SetStatus(OpStatusFailed, "image pull failed; service untouched")
+		return
+	}
+
+	// Pre-pull the new image wherever the service runs before switching.
+	newImage := cfg.Service.Image
+	oldImage := live.Spec.TaskTemplate.ContainerSpec.Image
+	if newImage != "" && oldImage != newImage {
+		nodes, err := o.cli.ListNodes(ctx, nil)
+		if err != nil {
+			op.AppendStep("pre-pull skipped (list nodes): " + err.Error())
+		} else {
+			hostnames := map[string]string{}
+			addrs := map[string]string{}
+			for _, n := range nodes {
+				hn := n.Description.Hostname
+				if hn == "" {
+					hn = n.ID
+				}
+				hostnames[n.ID] = hn
+				if n.Status.State == "ready" && n.Status.Addr != "" {
+					addrs[n.ID] = n.Status.Addr
+				}
+			}
+			selfID, err := o.SelfNodeID(ctx)
+			if err != nil {
+				op.AppendStep("pre-pull skipped (self node): " + err.Error())
+			} else if targets, _ := o.runningNodesOf(ctx, name); len(targets) > 0 {
+				op.AppendStep(fmt.Sprintf("image %s → %s: pre-pulling on %d node(s)", oldImage, newImage, len(targets)))
+				if failed := o.runPullFanout(op, newImage, targets, addrs, hostnames, selfID); failed > 0 {
+					op.SetStatus(OpStatusFailed, fmt.Sprintf("pre-pull failed on %d/%d node(s); update aborted, service untouched", failed, len(targets)))
+					return
+				}
+			}
+		}
+	}
+
+	if err := o.cli.ServiceUpdate(ctx, name, spec, auth); err != nil {
+		op.AppendStep("service update: " + err.Error())
+		op.SetStatus(OpStatusFailed, fmt.Sprintf("service update: %v", err))
+		return
+	}
+	op.AppendStep(fmt.Sprintf("service updated (id=%s)", live.ID))
+	o.pollReadiness(op, live.ID, configHasHealth(cfg))
 }
 
 // Scale adjusts the replica count and polls convergence.

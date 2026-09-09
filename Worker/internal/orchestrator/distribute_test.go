@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // fakeDistributeDocker is a docker.Client fake for DistributeImage: only the
@@ -97,7 +97,7 @@ func waitForTerminalOp(t *testing.T, o *Orchestrator, id string) Operation {
 	for time.Now().Before(deadline) {
 		if op, ok := o.GetOperation(id); ok {
 			switch op.Status {
-			case OpStatusDone, OpStatusPartial, OpStatusFailed:
+			case OpStatusHealthy, OpStatusDone, OpStatusPartial, OpStatusFailed:
 				return op
 			}
 		}

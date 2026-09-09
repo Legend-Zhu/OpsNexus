@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // AlertTitle 由事件生成默认告警标题：[集群/服务] 类型：详情。服务名取事件

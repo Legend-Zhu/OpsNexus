@@ -125,9 +125,6 @@ export const workloadApi = {
     post<Operation>(`/v1/clusters/${cluster}/workloads/${service}/scale`, { replicas }),
   restart: (cluster: string, service: string) =>
     post<Operation>(`/v1/clusters/${cluster}/workloads/${service}/restart`),
-  /** 镜像预分发（tag 滚动更新第一阶段）：image 与 tag 二选一，all_nodes 分发到全部就绪节点 */
-  distribute: (cluster: string, service: string, body: { image?: string; tag?: string; all_nodes?: boolean }) =>
-    post<Operation>(`/v1/clusters/${cluster}/workloads/${service}/distribute`, body),
   remove: (cluster: string, service: string) =>
     del<Operation>(`/v1/clusters/${cluster}/workloads/${service}`),
   operation: (cluster: string, id: string) =>
@@ -213,7 +210,7 @@ export const authApi = {
     put<{ reset: string }>(`/v1/users/${username}/password`, body),
 }
 
-// ---- IdP（OpsGaurd 作为 OIDC 身份提供者）：client 管理（admin） ----
+// ---- IdP（OpsGuard 作为 OIDC 身份提供者）：client 管理（admin） ----
 export const idpApi = {
   listClients: () => get<{ items: IdpClient[] }>('/v1/idp/clients'),
   createClient: (body: { name: string; redirect_uris: string[]; scopes?: string[]; public: boolean; token_ttl?: string }) =>

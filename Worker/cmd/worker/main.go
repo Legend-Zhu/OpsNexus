@@ -1,4 +1,4 @@
-// Command worker is the OpsGaurd node agent. P1 adds the HTTP orchestration
+// Command worker is the OpsGuard node agent. P1 adds the HTTP orchestration
 // API (POST /api/v1/services etc.) over the Docker Swarm engine. Monitoring
 // (P2) and MCP (P3) land in later phases.
 package main
@@ -20,20 +20,20 @@ import (
 	"syscall"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/agent"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/authz"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/grpcapi"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/idpproxy"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/logging"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/mcp"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/monitor"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/nodeagent"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/orchestrator"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/registryproxy"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/version"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/agent"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/authz"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/grpcapi"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/idpproxy"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/logging"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/mcp"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/monitor"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/nodeagent"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/orchestrator"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/registryproxy"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/version"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"

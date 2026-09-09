@@ -3,7 +3,7 @@
 > 版本：v0.1（草案）
 > 日期：2026-08-21
 > 状态：待评审
-> 关联：`OpsGaurdWeb/server/internal/ainexus/`（内嵌 AI 网关）、`internal/mlops/`（Prompt Hub）、`internal/ainexusrt/`（运行时热重载）、`Worker/internal/mcp/`（Worker MCP Server，20 工具）、《OpsGaurd-场景操作手册.md》（12 运维场景，内置技能内容来源）
+> 关联：`OpsGuardWeb/server/internal/ainexus/`（内嵌 AI 网关）、`internal/mlops/`（Prompt Hub）、`internal/ainexusrt/`（运行时热重载）、`Worker/internal/mcp/`（Worker MCP Server，20 工具）、《OpsGuard-场景操作手册.md》（12 运维场景，内置技能内容来源）
 
 ---
 
@@ -316,7 +316,7 @@ r-nacos 是平台内置的注册/配置中心（见《注册配置中心-r-nacos
 
 **架构边界分析（为什么不做深度集成）**：
 
-1. **管理面与业务面独立**：OpsGaurd 管理端是控制面，r-nacos 属于集群业务面（业务服务的注册发现/配置）。ainexus 是 MCP **客户端**——它从不需要向任何注册中心注册自己，消费 r-nacos 的 MCP 端点也只是"添加一个 URL"的关系，不构成也不应构成集成依赖。
+1. **管理面与业务面独立**：OpsGuard 管理端是控制面，r-nacos 属于集群业务面（业务服务的注册发现/配置）。ainexus 是 MCP **客户端**——它从不需要向任何注册中心注册自己，消费 r-nacos 的 MCP 端点也只是"添加一个 URL"的关系，不构成也不应构成集成依赖。
 2. **多集群放大**：管理端纳管多个集群，r-nacos 按集群部署且并非每集群必有。若做聚合同步，N 套 r-nacos 的条目发现、命名冲突、状态聚合、集群增减联动都是管理端要背的复杂度，收益却不成比例。
 3. **配置权责错位**：r-nacos 里的 tool spec / 转发规则是**业务方**的资产（描述业务接口语义），运维平台既无立场代管，也难对内容负责。
 4. **网络边界**：管理端 → 集群内 r-nacos 需发布端口并跨网访问，回到了"通信受限"问题；且该链路可用性依赖业务面组件的健康，管理面不应引入此依赖。

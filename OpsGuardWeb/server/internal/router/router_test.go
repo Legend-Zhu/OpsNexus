@@ -3,7 +3,7 @@ package router
 import (
 	"testing"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/api"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/api"
 )
 
 // TestNewNoRouteConflict 构造路由表，确保新增路由不与既有路由冲突

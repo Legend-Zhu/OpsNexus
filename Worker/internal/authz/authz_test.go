@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/agent"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/agent"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
 )
 
 func TestDisabledAllows(t *testing.T) {

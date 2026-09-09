@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/config"
 )
 
 // FileReadTool 文件读取工具

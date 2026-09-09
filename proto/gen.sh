@@ -2,8 +2,8 @@
 # Generate Go gRPC stubs from proto/opsguard.proto into BOTH modules.
 # The same .proto compiles into two independent package paths so server and
 # worker do not cross-import:
-#   - Worker (server side):    gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/grpcapi/pb
-#   - OpsGaurdWeb (client):    gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/workerproxy/pb
+#   - Worker (server side):    gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/grpcapi/pb
+#   - OpsGuardWeb (client):    gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy/pb
 #
 # Preferred path: protoc + protoc-gen-go + protoc-gen-go-grpc on PATH.
 # Fallback (offline, no protoc): Worker/cmd/genpatch patches the compiled pb
@@ -37,23 +37,23 @@ protoc \
   -I "$PROTO_DIR" \
   ${PROTOC_INCLUDE:+-I "$PROTOC_INCLUDE"} \
   --go_out="$WORKER_OUT" \
-  --go_opt="M${PROTO_FILE}=gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/grpcapi/pb" \
+  --go_opt="M${PROTO_FILE}=gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/grpcapi/pb" \
   --go_opt=paths=source_relative \
   --go-grpc_out="$WORKER_OUT" \
-  --go-grpc_opt="M${PROTO_FILE}=gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/grpcapi/pb" \
+  --go-grpc_opt="M${PROTO_FILE}=gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/grpcapi/pb" \
   --go-grpc_opt=paths=source_relative \
   "$PROTO_DIR/$PROTO_FILE"
 
-echo "==> generating OpsGaurdWeb stubs (gitee.com/.../OpsGaurdWeb/server/internal/workerproxy/pb)"
-WEB_OUT="$REPO_ROOT/OpsGaurdWeb/server/internal/workerproxy/pb"
+echo "==> generating OpsGuardWeb stubs (gitee.com/.../OpsGuardWeb/server/internal/workerproxy/pb)"
+WEB_OUT="$REPO_ROOT/OpsGuardWeb/server/internal/workerproxy/pb"
 protoc \
   -I "$PROTO_DIR" \
   ${PROTOC_INCLUDE:+-I "$PROTOC_INCLUDE"} \
   --go_out="$WEB_OUT" \
-  --go_opt="M${PROTO_FILE}=gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/workerproxy/pb" \
+  --go_opt="M${PROTO_FILE}=gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy/pb" \
   --go_opt=paths=source_relative \
   --go-grpc_out="$WEB_OUT" \
-  --go-grpc_opt="M${PROTO_FILE}=gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/workerproxy/pb" \
+  --go-grpc_opt="M${PROTO_FILE}=gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy/pb" \
   --go-grpc_opt=paths=source_relative \
   "$PROTO_DIR/$PROTO_FILE"
 

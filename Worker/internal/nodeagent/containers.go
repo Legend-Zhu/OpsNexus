@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // ContainerInfo mirrors proto.ContainerInfo (kept here as the single source of

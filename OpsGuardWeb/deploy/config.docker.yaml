@@ -1,4 +1,4 @@
-# OpsGaurdWeb 管理端生产配置（离线单机部署，10.60.189.6）
+# OpsGuardWeb 管理端生产配置（离线单机部署，10.60.189.6）
 # 页面/API 监听 8080；Worker 在同机 8090，避免端口冲突。
 
 server:
@@ -11,8 +11,8 @@ auth:
   token_secret: "d46ab1ef0b62f3f33577b67c641da4f4af1a117d11201516"
   token_ttl: "24h"
 
-# IdP（OpsGaurd 作为 OIDC 身份提供者）：启用后其他系统（r-nacos 控制台等）
-# 可经 OpsGaurd 账号单点登录。issuer 填对外可达地址——政务外网用户经此访问。
+# IdP（OpsGuard 作为 OIDC 身份提供者）：启用后其他系统（r-nacos 控制台等）
+# 可经 OpsGuard 账号单点登录。issuer 填对外可达地址——政务外网用户经此访问。
 # 配合 Worker 的 OPSGUARD_TUNNEL_BASE / OPSGUARD_IDP_PUBLIC_ISSUER，隔离网段集群
 # 可经 gRPC 隧道访问 IdP，无需开反向防火墙。详见 docs/IdP-接入指南.md。
 # idp:

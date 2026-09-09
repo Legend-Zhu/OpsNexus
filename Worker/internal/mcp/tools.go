@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/monitor"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/orchestrator"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/monitor"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/orchestrator"
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )

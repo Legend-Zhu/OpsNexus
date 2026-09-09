@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"io"
 
-	pb "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/workerproxy/pb"
+	pb "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy/pb"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -254,8 +254,8 @@ type WorkloadDetail struct {
 	Workload
 	Tasks   []TaskView `json:"tasks"`
 	Healthy int        `json:"healthy"`
-	// Config 最近一次部署/更新的原始配置体（svccfg 快照，仅 GetWorkload 由
-	// handler 填充；worker 返回的详情里恒为空）。
+	// Config 编辑预填配置体。GetWorkload 优先填 Worker 反解的线上 spec
+	// （config_yaml），handler 侧仅在反解为空时回退到 svccfg 文本快照。
 	Config string `json:"config,omitempty"`
 }
 
@@ -304,6 +304,11 @@ func (c *Client) GetWorkload(ctx context.Context, name string) (WorkloadDetail, 
 	_ = json.Unmarshal(resp.GetTasksJson(), &tasks)
 
 	d := WorkloadDetail{Workload: mapWorkload(svc), Healthy: int(resp.GetHealthy())}
+	// 线上 spec 反解出的配置（编辑预填首选）：保存不改内容即命中 worker 侧
+	// Update 的 no-op 保护，不会把过期快照滚回线上。
+	if y := resp.GetConfigYaml(); y != "" {
+		d.Config = y
+	}
 	if r := resp.GetRunning(); r > 0 || resp.GetDesired() > 0 {
 		d.Running = uint64(r)
 		d.Desired = uint64(resp.GetDesired())

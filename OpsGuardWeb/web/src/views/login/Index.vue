@@ -6,9 +6,13 @@
 
     <div class="panel">
       <header class="brand">
-        <span class="brand-mark">OG</span>
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+            <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4Z" />
+          </svg>
+        </span>
         <div>
-          <h1 class="brand-name">OpsGaurd</h1>
+          <h1 class="brand-name">OpsGuard</h1>
           <p class="brand-tagline">集群运维 · 智能巡检 · AI 排查</p>
         </div>
       </header>
@@ -175,9 +179,6 @@ onMounted(() => {
   border-radius: 12px;
   background: linear-gradient(135deg, var(--og-accent), var(--og-accent-deep));
   color: var(--og-on-accent);
-  font-weight: 800;
-  font-size: 17px;
-  letter-spacing: 0.02em;
 }
 .brand-name {
   margin: 0;

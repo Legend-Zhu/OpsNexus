@@ -135,7 +135,7 @@ router.beforeEach((to) => {
 })
 
 router.afterEach((to) => {
-  const base = 'OpsGaurd'
+  const base = 'OpsGuard'
   document.title = to.meta.title ? `${to.meta.title as string} · ${base}` : base
 })
 

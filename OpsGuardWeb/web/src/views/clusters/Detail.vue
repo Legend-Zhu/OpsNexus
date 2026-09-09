@@ -21,7 +21,7 @@
             部署
           </el-button>
         </el-tooltip>
-        <el-button size="small" :icon="Plus" @click="openInvAdd">+纳管</el-button>
+        <el-button size="small" :icon="Plus" @click="openInvAdd">纳管</el-button>
       </div>
     </div>
 
@@ -149,7 +149,7 @@
         </el-drawer>
       </el-tab-pane>
 
-      <!-- 部署：OpsGaurd 部署的 swarm 服务（labels.category 作为分类筛选） -->
+      <!-- 部署：OpsGuard 部署的 swarm 服务（labels.category 作为分类筛选） -->
       <el-tab-pane :label="`部署 (${swarmViews.length})`" name="workloads">
         <div class="tab-toolbar">
           <el-select v-model="deployCatFilter" size="small" style="width: 120px">
@@ -184,12 +184,11 @@
               <span v-else class="og-dim">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="300" fixed="right">
+          <el-table-column label="操作" width="250" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDetailByName(row.name)">详情</el-button>
               <el-button link type="primary" @click="openEditService(row)">编辑</el-button>
               <el-button v-if="!isGlobalWorkload(row.name)" link type="primary" @click="swarmAction(row.name, openScale)">缩放</el-button>
-              <el-button link type="primary" @click="swarmAction(row.name, openDistribute)">分发</el-button>
               <el-button link type="warning" @click="swarmAction(row.name, restart)">重启</el-button>
               <el-button link type="danger" @click="swarmAction(row.name, remove)">移除</el-button>
             </template>
@@ -210,7 +209,7 @@
             <el-option v-for="c in CATEGORY_FILTERS" :key="c.value" :label="c.label" :value="c.value" />
           </el-select>
           <span class="flex-fill"></span>
-          <el-button size="small" type="primary" :icon="Plus" @click="openInvAdd">+纳管</el-button>
+          <el-button size="small" type="primary" :icon="Plus" @click="openInvAdd">纳管</el-button>
           <el-button size="small" :icon="Refresh" @click="loadInventory">刷新</el-button>
         </div>
         <el-table v-loading="invLoading" :data="filteredInvViews" empty-text="暂无纳管对象，点「+纳管」接入独立容器或宿主机服务">
@@ -364,6 +363,7 @@
           <el-select v-model="deployCategory" style="width: 100%" filterable allow-create default-first-option placeholder="选择分类，或输入自定义">
             <el-option v-for="c in CATEGORIES" :key="c.value" :label="`${c.label}（${c.value}）`" :value="c.value" />
           </el-select>
+          <div class="og-dim" style="font-size: 12px; line-height: 1.6">提交时写入服务 labels.category，覆盖配置中的同名标签</div>
         </el-form-item>
         <el-form-item label="配置" required>
           <el-input v-model="deployConfig" type="textarea" :rows="14" class="mono" placeholder="Worker 服务配置（YAML/JSON）；部署时已预填示例模板，可直接修改" />
@@ -494,29 +494,6 @@
       </template>
     </el-dialog>
 
-    <!-- 分发镜像对话框（tag 滚动更新第一阶段：先分发、后编辑服务切换） -->
-    <el-dialog v-model="distributeVisible" title="分发镜像" width="440px">
-      <el-form label-width="90px">
-        <el-form-item label="服务">
-          <el-tag>{{ current?.name }}</el-tag>
-        </el-form-item>
-        <el-form-item label="目标 tag" required>
-          <el-input v-model="distributeTag" placeholder="如 1.2.8" />
-          <div class="form-tip">
-            从服务当前镜像引用换算（仅替换 tag 段；引用不带仓库前缀时自动补集群中继地址）：<span class="mono">{{ distributeRefPreview || '（当前无镜像引用）' }}</span>
-          </div>
-        </el-form-item>
-        <el-form-item label="分发范围">
-          <el-switch v-model="distributeAllNodes" active-text="全部节点" inactive-text="副本节点" />
-          <div class="form-tip">默认只分发到当前运行副本的节点（滚动切换落地处）；global 服务 / worker 自更新选全部节点</div>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="distributeVisible = false">取消</el-button>
-        <el-button type="primary" :loading="distributing" @click="distribute">开始分发</el-button>
-      </template>
-    </el-dialog>
-
     <!-- 详情抽屉（任务 + 日志） -->
     <el-drawer v-model="detailVisible" :title="`${current?.name ?? ''} 详情`" size="55%" @closed="onDetailClosed">
       <template v-if="detail">
@@ -570,7 +547,7 @@
       :close-on-click-modal="false"
     >
       <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px">
-        声明集群纳管的外部对象（非 OpsGaurd 部署）：独立容器（docker run，容器名 + 所在节点）
+        声明集群纳管的外部对象（非 OpsGuard 部署）：独立容器（docker run，容器名 + 所在节点）
         或宿主机服务（IP + 端口探活）。保存后立即出现在「纳管」页签并纳入监控。
       </el-alert>
       <!-- key 每次打开递增 → 组件重建，表单始终反映目标条目快照 -->
@@ -1422,14 +1399,39 @@ async function openEditService(row: InventoryView) {
   }
 }
 
+// 分类下拉的值提交时写入 labels.category（下拉是分类的权威来源；YAML 解析
+// 失败时原样提交，让后端返回常规校验错误）
+function withCategory(config: string, category: string): string {
+  try {
+    const doc = yamlLoad(config) as { service?: { labels?: Record<string, unknown> } } | null
+    if (!doc || typeof doc !== 'object' || !doc.service) return config
+    if (!doc.service.labels || typeof doc.service.labels !== 'object') doc.service.labels = {}
+    doc.service.labels.category = category
+    return yamlDump(doc, { indent: 2, lineWidth: 200 })
+  } catch {
+    return config
+  }
+}
+
 async function deploy() {
   if (!deployConfig.value.trim()) {
     ElMessage.warning('请填写服务配置')
     return
   }
+  // 管理面服务（opsguard_worker 即集群的镜像中继/编排通道）二次确认：
+  // 更新失败或误用旧配置会导致集群暂时失管。编辑预填来自线上实况，且
+  // 未改内容时 worker 侧 no-op 保护会直接跳过，正常情况不会触发滚动。
+  const isWorker = deployMode.value === 'edit' && deployTarget.value === 'opsguard_worker'
+  if (isWorker) {
+    await ElMessageBox.confirm(
+      '「opsguard_worker」是集群管理面服务：更新将逐节点重建，期间该集群的编排/监控/镜像通道会短暂中断。确认继续？',
+      '更新管理面服务',
+      { type: 'warning', confirmButtonText: '确认更新', cancelButtonText: '取消' },
+    )
+  }
   deploying.value = true
   try {
-    const body = { config: deployConfig.value }
+    const body = { config: withCategory(deployConfig.value, deployCategory.value) }
     const op =
       deployMode.value === 'edit' && deployTarget.value
         ? await workloadApi.update(clusterName.value, deployTarget.value, body)
@@ -1439,7 +1441,9 @@ async function deploy() {
       title: deployMode.value === 'edit' ? '更新已提交' : '部署已提交',
       message: `操作 ${op.id}`,
     })
-    pollOperation(op)
+    // 更新含镜像变更时 worker 先全量预拉再切换（大镜像过隧道可达分钟级），
+    // 轮询预算放宽到 ~7 分钟
+    pollOperation(op, deployMode.value === 'edit' ? 280 : 60)
   } finally {
     deploying.value = false
   }
@@ -1471,54 +1475,6 @@ async function restart(row: Workload) {
   const op = await workloadApi.restart(clusterName.value, row.name)
   ElNotification.success({ title: '重启已提交', message: `操作 ${op.id}` })
   pollOperation(op)
-}
-
-// ---- 分发镜像（tag 滚动更新第一阶段：先把新 tag 预拉到节点，再走「编辑」换 image） ----
-const distributeVisible = ref(false)
-const distributing = ref(false)
-const distributeTag = ref('')
-const distributeAllNodes = ref(false)
-
-/** 取镜像引用的 repo（去掉 tag 段，host:port 不参与）与当前 tag */
-function splitImageTag(image: string): { repo: string; tag: string } {
-  const i = image.lastIndexOf('/')
-  const j = image.lastIndexOf(':')
-  return j > i ? { repo: image.slice(0, j), tag: image.slice(j + 1) } : { repo: image, tag: '' }
-}
-
-const distributeRefPreview = computed(() => {
-  const image = current.value?.image ?? ''
-  if (!image || !distributeTag.value.trim()) return ''
-  return `${splitImageTag(image).repo}:${distributeTag.value.trim()}`
-})
-
-function openDistribute(row: Workload) {
-  current.value = row
-  distributeTag.value = splitImageTag(row.image ?? '').tag
-  distributeAllNodes.value = isGlobalWorkload(row.name)
-  distributeVisible.value = true
-}
-
-async function distribute() {
-  if (!current.value) return
-  const tag = distributeTag.value.trim()
-  if (!tag) {
-    ElMessage.warning('请填写目标 tag')
-    return
-  }
-  distributing.value = true
-  try {
-    const op = await workloadApi.distribute(clusterName.value, current.value.name, {
-      tag,
-      all_nodes: distributeAllNodes.value,
-    })
-    distributeVisible.value = false
-    ElNotification.success({ title: '分发已提交', message: `操作 ${op.id}` })
-    // 分发是大镜像过隧道，耗时远超普通编排操作，放宽轮询预算到 ~7 分钟
-    pollOperation(op, 280)
-  } finally {
-    distributing.value = false
-  }
 }
 
 async function remove(row: Workload) {

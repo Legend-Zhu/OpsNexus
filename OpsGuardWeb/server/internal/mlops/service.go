@@ -11,8 +11,8 @@ import (
 	"text/template"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/usage"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/usage"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // 保存/渲染限制（方案 §3.4 模板安全约束）。
@@ -91,7 +91,7 @@ type NotifySender interface {
 func New(st *store.Store) *Service {
 	return &Service{
 		st:           st,
-		logger:       log.New(os.Stderr, "[OpsGaurdWeb.MLOps] ", log.LstdFlags|log.Lshortfile),
+		logger:       log.New(os.Stderr, "[OpsGuardWeb.MLOps] ", log.LstdFlags|log.Lshortfile),
 		cache:        make(map[string]*compiled),
 		opDay:        make(map[string]string),
 		pricingCache: make(map[string]*store.MLPricing),

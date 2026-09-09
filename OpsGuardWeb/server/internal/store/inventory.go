@@ -1,5 +1,5 @@
 // Package store — inventory types: declares what a cluster manages beyond
-// OpsGaurd-deployed swarm services (standalone containers, host services).
+// OpsGuard-deployed swarm services (standalone containers, host services).
 //
 // Design principle: NO auto-detection. Every managed object is explicitly
 // declared in the inventory; "中间件" is a category label, not a type.
@@ -12,7 +12,7 @@ import (
 )
 
 // InventoryConfig is the cluster's managed-object inventory (external objects
-// not deployed by OpsGaurd). Stored inside store.Cluster.Inventory.
+// not deployed by OpsGuard). Stored inside store.Cluster.Inventory.
 type InventoryConfig struct {
 	Items []InventoryItem `json:"items" yaml:"items"`
 }

@@ -5,7 +5,7 @@ import (
 	"crypto/subtle"
 	"strings"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"

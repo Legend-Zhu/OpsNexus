@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // PricingInput 保存单价入参（价格为「元/百万 token」十进制字符串）。

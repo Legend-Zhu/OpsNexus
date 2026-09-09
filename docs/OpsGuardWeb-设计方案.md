@@ -1,9 +1,9 @@
-# OpsGaurdWeb 集群管理端设计方案
+# OpsGuardWeb 集群管理端设计方案
 
 > 版本：v0.1（草案）
 > 日期：2026-08-04
-> 状态：原型分析完成，方案待评审（历史方案文档；2026-08-21 已按当前代码复核修正明显漂移，实现现状以《OpsGaurd-系统技术总览.md》为准）
-> 关联：`Worker/`（集群侧 Agent，swarm 编排+监控+MCP）、`AiNexus/`（AI 对话网关/Agent）、`OpsGaurdWeb/Prototype/OpsGuard-prototype-v2.html`（UI 原型）
+> 状态：原型分析完成，方案待评审（历史方案文档；2026-08-21 已按当前代码复核修正明显漂移，实现现状以《OpsGuard-系统技术总览.md》为准）
+> 关联：`Worker/`（集群侧 Agent，swarm 编排+监控+MCP）、`AiNexus/`（AI 对话网关/Agent）、`OpsGuardWeb/Prototype/OpsGuard-prototype-v2.html`（UI 原型）
 
 ## 一、原型分析
 
@@ -74,12 +74,12 @@ Alert(告警: 级别/来源/服务器/状态/次数) · User(角色) · Schedule
 
 ### 2.1 定位
 
-OpsGaurdWeb 是**多集群管理控制台**（类 Rancher）：纳管多个 swarm 集群（每个集群一个 Worker），提供资源管理、监控告警、智能巡检、AI 排查、通知与系统管理。AiNexus 的代码 **vendor 进后端进程**（单进程承载管理 API + AI 网关），负责全部 LLM 交互。
+OpsGuardWeb 是**多集群管理控制台**（类 Rancher）：纳管多个 swarm 集群（每个集群一个 Worker），提供资源管理、监控告警、智能巡检、AI 排查、通知与系统管理。AiNexus 的代码 **vendor 进后端进程**（单进程承载管理 API + AI 网关），负责全部 LLM 交互。
 
 ### 2.2 总体架构
 
 ```
-┌──────────────────────── OpsGaurdWeb 管理端（单进程） ─────────────────┐
+┌──────────────────────── OpsGuardWeb 管理端（单进程） ─────────────────┐
 │  前端（Vue3 + Element Plus）                                           │
 │  仪表盘│集群管理│工作负载│监控告警│智能巡检│AI 助手│通知│系统             │
 │        │                    │                     │                  │
@@ -102,7 +102,7 @@ OpsGaurdWeb 是**多集群管理控制台**（类 Rancher）：纳管多个 swar
 └─────────────────────────────────────────┘
 ```
 
-### 2.3 技术栈（骨架已搭，`OpsGaurdWeb/`）
+### 2.3 技术栈（骨架已搭，`OpsGuardWeb/`）
 
 | 层 | 选型 | 状态 |
 |---|---|---|
@@ -170,7 +170,7 @@ server/internal/
                     #   + settings/investigation/ainexus 桶 + 索引 + 序列 + 迁移）
 ```
 
-> 注：以上为 v0.1 模块划分快照；后续新增 `idp/`、`idptunnel/`、`mlops/`、`api/project.go`/`inventory.go`/`secret.go` 及 store 多个桶文件未逐一列入，全量见《OpsGaurd-系统技术总览.md》§4.1。
+> 注：以上为 v0.1 模块划分快照；后续新增 `idp/`、`idptunnel/`、`mlops/`、`api/project.go`/`inventory.go`/`secret.go` 及 store 多个桶文件未逐一列入，全量见《OpsGuard-系统技术总览.md》§4.1。
 
 ### 4.2 API 规划（骨架基础上扩展）
 
@@ -386,7 +386,7 @@ seq/<kind>                        -> 自增序列（告警 id、事件 seq 等�
 
 | 阶段 | 里程碑 | 交付物 |
 |---|---|---|
-| **P0 骨架** ✅ | 前后端骨架 + 路由占位 | `OpsGaurdWeb/web` + `server`（已提交 f2900f2） |
+| **P0 骨架** ✅ | 前后端骨架 + 路由占位 | `OpsGuardWeb/web` + `server`（已提交 f2900f2） |
 | **P1 集群接入** ✅ | 集群注册表 CRUD + Worker 健康探测 + Worker 代理客户端 + **LevelDB 存储层** | `cluster/`、`workerproxy/`、`store/`、前端集群页接真数据（已提交，真机双集群验证通过（2026-08-05）） |
 | **P2 工作负载** ✅ | 服务列表/详情/部署/缩放/重启/移除 + 异步操作轮询 + SSE 日志 | 前端 workloads 页 + 后端代理（已提交，真机双集群验证通过（2026-08-05）） |
 | **P3 监控告警** ✅ | gRPC 事件订阅（SubscribeEvents 订阅 + 游标持久化 + seq ACK）+ 告警落库/列表/认领/恢复（事件驱动）+ 节点资源视图 + 告警规则（管理 Worker monitoring config，**P6 待做**） | `ingest`（subscriber/manager/cursor）、`Alert`、前端 alerts/monitor 页（已提交，真机双集群验证通过（2026-08-05）） |
@@ -406,7 +406,7 @@ seq/<kind>                        -> 自增序列（告警 id、事件 seq 等�
 
 > **已确认（2026-08-04）**：资源模型口径 ✅、AiNexus 整合进后端 ✅、巡检单实例 ✅、通知可配置+飞书/短信+互联网代理 ✅、SSO ✅、存储 LevelDB ✅、告警规则管理 Worker config ✅。以下为剩余实施期关注点：
 
-1. **SSO 落地方式**：~~对接哪种 SSO（OIDC? 企业网关? 自建?）；本地账号 fallback 的边界（v1 是否保留本地登录入口）。~~ **已落地（2026-08-06）**：OpsGaurd 自身作为 OIDC 身份提供者（IdP），其他系统（企业内业务应用、Worker/MCP 工具）跳转 `/api/v1/idp/authorize` 过来认证；对外提供标准 Discovery/JWKS/Authorize/Token/UserInfo/Introspect 端点，授权码 + PKCE，RS256 签名。管理台「系统设置 → 身份提供者」注册 client。本地账号保留为 fallback 与引导管理员。对接指南见 `docs/IdP-接入指南.md`。同时 `auth.sso.oidc` 仍保留作为 RP 对接上游企业 SSO 的能力（方向相反，两者可并存）。
+1. **SSO 落地方式**：~~对接哪种 SSO（OIDC? 企业网关? 自建?）；本地账号 fallback 的边界（v1 是否保留本地登录入口）。~~ **已落地（2026-08-06）**：OpsGuard 自身作为 OIDC 身份提供者（IdP），其他系统（企业内业务应用、Worker/MCP 工具）跳转 `/api/v1/idp/authorize` 过来认证；对外提供标准 Discovery/JWKS/Authorize/Token/UserInfo/Introspect 端点，授权码 + PKCE，RS256 签名。管理台「系统设置 → 身份提供者」注册 client。本地账号保留为 fallback 与引导管理员。对接指南见 `docs/IdP-接入指南.md`。同时 `auth.sso.oidc` 仍保留作为 RP 对接上游企业 SSO 的能力（方向相反，两者可并存）。
 2. **通知互联网代理**：代理服务的形态（独立小服务 HTTP 转发？还是复用现有网关？）；短信服务商（阿里云/腾讯云）与飞书 Webhook 的凭据存放（代理侧）。
 3. **LevelDB 数据量/备份**：单实例 KV 在告警/事件量级增长后的压缩与归档策略（`alert/idx/*` 索引修剪、数据目录备份窗口）；是否需要定期 compact 与冷备。
 4. **AiNexus 内嵌边界**：vendor 时保留 AiNexus 的 providers/tools/MCP/Agent 全部能力；管理端与内嵌网关共享一个 gin 引擎后，需确认 `/ainexus/*` 原生端点与 `/api/v1/ainexus/*` 的业务化包装不冲突；内嵌后关闭网关自身 APIKey 校验，鉴权收敛到管理端。

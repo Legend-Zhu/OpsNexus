@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // newInventoryTestService 跳过 Worker 探测直接落库一个集群（单条纳管操作只

@@ -27,7 +27,7 @@
           <span class="card-header-text">平台简介</span>
         </template>
         <p>
-          OpsGaurd 是一个智能运维平台:在一个统一的管理界面里纳管多个相互隔离的容器集群,
+          OpsGuard 是一个智能运维平台:在一个统一的管理界面里纳管多个相互隔离的容器集群,
           把日常运维中的部署发布、监控告警、周期巡检、异常排查、镜像管理与 AI 费用运营收拢到一处完成。
         </p>
         <ul>
@@ -83,8 +83,8 @@
         <h3>部署步骤</h3>
         <ol>
           <li>
-            在有外网的一侧构建镜像并导出(构建上下文为 OpsGaurdWeb 目录,产物自带前端页面):
-            <pre class="code">cd OpsGaurdWeb
+            在有外网的一侧构建镜像并导出(构建上下文为 OpsGuardWeb 目录,产物自带前端页面):
+            <pre class="code">cd OpsGuardWeb
 docker build -t opsguard-server:1.2.x -f deploy/Dockerfile .
 docker save -o opsguard-server-1.2.x.tar opsguard-server:1.2.x</pre>
           </li>

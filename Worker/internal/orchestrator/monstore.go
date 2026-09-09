@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
 )
 
 // MonitorConfigStore persists the monitoring block last delivered to each

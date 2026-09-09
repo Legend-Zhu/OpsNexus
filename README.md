@@ -1,6 +1,6 @@
-# OpsGaurd — 智能运维全链路自动化平台
+# OpsGuard — 智能运维全链路自动化平台
 
-OpsGaurd 用于在一个管理面统一纳管多个**网络隔离**的 Docker Swarm 集群，覆盖容器编排、监控告警、智能巡检、AI 异常排查、MLOps 与镜像分发全链路。
+OpsGuard 用于在一个管理面统一纳管多个**网络隔离**的 Docker Swarm 集群，覆盖容器编排、监控告警、智能巡检、AI 异常排查、MLOps 与镜像分发全链路。
 
 平台由管理端（单二进制 server + Vue3 前端）与每集群 Worker 组成，只依赖「管理端 → 集群 Worker」的单向 gRPC 通路，集群无需反向访问管理端，隔离网络无需开放反向防火墙洞。
 
@@ -14,14 +14,14 @@ OpsGaurd 用于在一个管理面统一纳管多个**网络隔离**的 Docker Sw
 | AI 异常排查 | 内嵌 AiNexus 网关（OpenAI / Anthropic 兼容端点），ReAct agent + MCP 工具直连各集群 Worker，真实执行运维操作 |
 | MLOps | Prompt Hub（版本化提示词）、模型接入与启停、call 级用量计量与费用报表、月度预算 |
 | 镜像仓库 | 管理端内嵌 OCI registry（/v2 协议），集群内 docker daemon 经 gRPC 隧道中继 pull/push；页面传包构建 |
-| 身份认证 | 本地用户 + SSO（OIDC RP）；OpsGaurd 自身作为 OIDC IdP 向集群内系统（如 r-nacos）发牌 |
+| 身份认证 | 本地用户 + SSO（OIDC RP）；OpsGuard 自身作为 OIDC IdP 向集群内系统（如 r-nacos）发牌 |
 | 纳管清单 | 非 swarm 的 standalone 容器 / 宿主机服务的清单化注册与周期探测 |
 | 审计安全 | 敏感操作审计回推、命令黑白名单、日志脱敏、Bearer token + 可选 mTLS |
 
 ## 设计要点
 
 1. **单向网络策略**——平台通信只依赖「管理端 → 集群 Worker」单向通路。事件回传（`SubscribeEvents`/`SubscribeAudit` 双向流）、集群内系统访问管理端 IdP / 镜像仓库（`Tunnel` 反向隧道）全部由 server 发起承载。
-2. **零外部依赖**——无 MySQL / Redis / 消息队列。管理端用嵌入式 LevelDB，Worker 用纯 Go SQLite，部署一套 OpsGaurd 只需要 Docker 本身。
+2. **零外部依赖**——无 MySQL / Redis / 消息队列。管理端用嵌入式 LevelDB，Worker 用纯 Go SQLite，部署一套 OpsGuard 只需要 Docker 本身。
 3. **离线优先**——目标环境为无外网内网，安装包、镜像、proto 代码生成（`genpatch`）均有离线路径，见 `deploy/offline/` 部署 runbook。
 4. **单二进制管理端**——server 进程同时托管 REST API、内嵌 AI 网关、内嵌 OCI 仓库、内嵌 OIDC IdP 和前端 SPA 静态文件。
 
@@ -61,7 +61,7 @@ server 始终是 gRPC **客户端**，Worker 是服务端（gRPC `:9080`）；Wo
 ## 仓库结构
 
 ```
-├── OpsGaurdWeb/
+├── OpsGuardWeb/
 │   ├── server/        # 管理端 Go 服务（REST API + AI 网关 + OCI 仓库 + OIDC IdP + SPA 托管）
 │   └── web/           # 前端 Vue3 SPA
 ├── Worker/            # 每集群 Worker（Go 静态二进制，swarm global 模式每节点一个）
@@ -83,15 +83,15 @@ server 始终是 gRPC **客户端**，Worker 是服务端（gRPC `:9080`）；Wo
 生产形态是 Docker Swarm：管理端自身 `docker run` 单容器（`:8080`），各被管集群以 swarm `global` 模式每节点部署一个 Worker。目标环境通常无外网，离线安装流程（docker 静态包 → swarm init/join → 镜像离线 load）见：
 
 - **`deploy/offline/README.md`** — 离线部署 runbook（含真实集群拓扑与踩坑记录）
-- **`docs/OpsGaurd-系统技术总览.md`** — 配置参考（`config.yaml` / `agent-config.yaml` / 环境变量 / 端口矩阵）
+- **`docs/OpsGuard-系统技术总览.md`** — 配置参考（`config.yaml` / `agent-config.yaml` / 环境变量 / 端口矩阵）
 
-有外网环境下也可以直接构建镜像部署：`OpsGaurdWeb/deploy/Dockerfile`（管理端，产物内含前端 dist）、`Worker/deploy/Dockerfile`（Worker）。
+有外网环境下也可以直接构建镜像部署：`OpsGuardWeb/deploy/Dockerfile`（管理端，产物内含前端 dist）、`Worker/deploy/Dockerfile`（Worker）。
 
 ## 文档（docs/）
 
-- [OpsGaurd 系统技术总览](docs/OpsGaurd-系统技术总览.md) —— 架构、通信、存储、安全、部署全景（从这里开始读）
-- [OpsGaurd 场景操作手册](docs/OpsGaurd-场景操作手册.md)
-- [Worker 设计方案](docs/Worker-设计方案.md) / [OpsGaurdWeb 设计方案](docs/OpsGaurdWeb-设计方案.md)
+- [OpsGuard 系统技术总览](docs/OpsGuard-系统技术总览.md) —— 架构、通信、存储、安全、部署全景（从这里开始读）
+- [OpsGuard 场景操作手册](docs/OpsGuard-场景操作手册.md)
+- [Worker 设计方案](docs/Worker-设计方案.md) / [OpsGuardWeb 设计方案](docs/OpsGuardWeb-设计方案.md)
 - [AiNexus Skill 与 MCP 设计方案](docs/AiNexus-Skill与MCP-设计方案.md)
 - [MLOps 方案](docs/MLOps-方案.md) / [注册配置中心 r-nacos 方案](docs/注册配置中心-r-nacos-方案.md)
 - [K8s 替换方案](docs/K8s替换方案.md) / [K8s 迁移前置整改计划](docs/K8s迁移前置-服务间调用统一整改计划.md)
@@ -102,7 +102,7 @@ server 始终是 gRPC **客户端**，Worker 是服务端（gRPC `:9080`）；Wo
 
 - **proto 变更**：`proto/gen.sh` 双端生成；环境无 protoc / 无 module proxy 时用 `Worker/cmd/genpatch` 离线打补丁。
 - **Worker 构建**：`Worker/deploy/Dockerfile`（CGO_ENABLED=0 静态编译），版本号经 `-ldflags` 注入。
-- **server 构建**：`OpsGaurdWeb/deploy/Dockerfile`，产物内含 `web/dist`；前端独立 `npm run build`（vue-tsc 校验）。
+- **server 构建**：`OpsGuardWeb/deploy/Dockerfile`，产物内含 `web/dist`；前端独立 `npm run build`（vue-tsc 校验）。
 - **前端开发**：`web/` 下 Vite dev server（5173），`/api` 代理到 `http://localhost:8090`。
 
 ## 许可证
@@ -111,5 +111,5 @@ server 始终是 gRPC **客户端**，Worker 是服务端（gRPC `:9080`）；Wo
 
 ## 镜像仓库
 
-- Gitee：https://gitee.com/legeosoft_legendzhu/OpsGaurd
+- Gitee：https://gitee.com/legeosoft_legendzhu/OpsGuard
 - GitHub：https://github.com/Legend-Zhu/OpsNexus

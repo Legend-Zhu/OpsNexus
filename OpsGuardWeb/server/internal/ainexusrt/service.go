@@ -15,11 +15,11 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	ainexuscfg "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/config"
-	ainexusserver "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/server"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/usage"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/cluster"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	ainexuscfg "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/config"
+	ainexusserver "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/server"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/usage"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/cluster"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // Service 运行时网关配置服务。
@@ -54,7 +54,7 @@ func New(st *store.Store, clusters *cluster.Service, fileCfg *ainexuscfg.Config)
 	return &Service{
 		st:       st,
 		clusters: clusters,
-		logger:   log.New(os.Stderr, "[OpsGaurdWeb.AiNexusRT] ", log.LstdFlags|log.Lshortfile),
+		logger:   log.New(os.Stderr, "[OpsGuardWeb.AiNexusRT] ", log.LstdFlags|log.Lshortfile),
 		cfg:      cloneConfig(fileCfg),
 	}
 }

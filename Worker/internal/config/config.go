@@ -1,5 +1,5 @@
 // Package config defines the configuration contract pushed by the management
-// side (OpsGaurdWeb) to a Worker. A single Config drives both orchestration
+// side (OpsGuardWeb) to a Worker. A single Config drives both orchestration
 // (the Service block, mapped to a swarm.ServiceSpec by the orchestrator) and
 // monitoring (the Monitoring block, consumed by the monitor).
 //
@@ -16,6 +16,11 @@ type Config struct {
 type Service struct {
 	Name            string            `yaml:"name" json:"name"`
 	Image           string            `yaml:"image" json:"image"`
+	// Hostname maps to ContainerSpec.Hostname and supports swarm's templates
+	// verbatim (e.g. "{{.Node.Hostname}}" for per-node hostnames on global
+	// services). Must stay in the schema: a full-spec replace would otherwise
+	// silently drop the template from stack-deployed services.
+	Hostname        string            `yaml:"hostname,omitempty" json:"hostname,omitempty"`
 	Mode            string            `yaml:"mode,omitempty" json:"mode,omitempty"`                       // replicated | global
 	Replicas        *uint64           `yaml:"replicas,omitempty" json:"replicas,omitempty"`               // replicated only
 	ImagePullPolicy string            `yaml:"imagePullPolicy,omitempty" json:"imagePullPolicy,omitempty"` // always | missing | never
@@ -110,6 +115,7 @@ type UpdateConfig struct {
 	FailureAction   string  `yaml:"failureAction,omitempty" json:"failureAction,omitempty"` // pause | continue | rollback
 	Monitor         string  `yaml:"monitor,omitempty" json:"monitor,omitempty"`
 	MaxFailureRatio float32 `yaml:"maxFailureRatio,omitempty" json:"maxFailureRatio,omitempty"`
+	Order           string  `yaml:"order,omitempty" json:"order,omitempty"` // start-first | stop-first
 }
 
 // RestartPolicy maps to swarm.RestartPolicy.

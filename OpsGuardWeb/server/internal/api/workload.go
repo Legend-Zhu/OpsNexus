@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/cluster"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/workerproxy"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/cluster"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy"
 )
 
 // --- 工作负载（经 Worker 编排，代理到目标集群 Worker） ---
@@ -66,8 +66,9 @@ func (h *Handlers) ListWorkloads(c *gin.Context) {
 }
 
 // GetWorkload godoc: GET /api/v1/clusters/:name/workloads/:service
-// 服务详情（tasks + 健康），并附最近一次部署/更新的配置快照（config）供
-// 前端"编辑服务"预填；无快照（外部创建等）时省略。
+// 服务详情（tasks + 健康），并附编辑预填配置（config）：优先用 Worker 反解
+// 的线上 spec，保证"保存不改内容"是 no-op 且不会回滚线上版本；仅反解失败
+// （特殊 spec）时回退到最近一次部署/更新的文本快照。
 func (h *Handlers) GetWorkload(c *gin.Context) {
 	cli, got := h.workerClient(c)
 	if !got {
@@ -79,8 +80,10 @@ func (h *Handlers) GetWorkload(c *gin.Context) {
 		proxyErr(c, "get workload", err)
 		return
 	}
-	if sc, _ := h.clusters.ServiceConfig(c.Param("name"), name); sc != nil {
-		detail.Config = sc.Config
+	if detail.Config == "" {
+		if sc, _ := h.clusters.ServiceConfig(c.Param("name"), name); sc != nil {
+			detail.Config = sc.Config
+		}
 	}
 	ok(c, http.StatusOK, detail)
 }

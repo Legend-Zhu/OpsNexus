@@ -17,10 +17,10 @@ import (
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	ainexusserver "gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/ainexus/server"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/mlops"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/workerproxy"
+	ainexusserver "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/ainexus/server"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/mlops"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy"
 )
 
 // questionMax 提问上下文上限（设计方案 §7.3：question ≤ 8KB）。
@@ -353,7 +353,7 @@ func (m *investigationManager) run(inv *store.Investigation, system string, turn
 // 协同上下文说明（提问方是带着代码上下文的另一个 agent）。invType 非空时
 // 追加纳管对象说明（非 swarm 对象的采证路径指引）。
 func investigationSystem(invType string) string {
-	s := "你是 OpsGaurd 平台的内嵌 AI 排查专家，运行在管理面，可通过集群 Worker 的 MCP 工具对纳管集群做实时采证（服务状态/日志/资源/事件/拨测）。\n" +
+	s := "你是 OpsGuard 平台的内嵌 AI 排查专家，运行在管理面，可通过集群 Worker 的 MCP 工具对纳管集群做实时采证（服务状态/日志/资源/事件/拨测）。\n" +
 		"本次提问来自另一个具备代码上下文的 AI 助手（或工程师）：它会给出代码侧假设，请你在集群侧独立取证核实或推翻，不要盲从假设。\n" +
 		"要求：\n" +
 		"1. 结论必须引用工具返回的具体证据（数值、日志行、状态）支撑；证据不足就明确说不足，不要编造；\n" +

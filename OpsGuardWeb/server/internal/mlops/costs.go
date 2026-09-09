@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
 
 // maxTrendDays 趋势查询最大天数（方案：限制最大时间范围）。

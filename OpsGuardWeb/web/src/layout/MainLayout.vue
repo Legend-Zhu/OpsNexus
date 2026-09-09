@@ -2,8 +2,12 @@
   <el-container class="layout">
     <el-aside width="224px" class="aside">
       <router-link to="/dashboard" class="logo">
-        <span class="logo-mark">OG</span>
-        <span class="logo-name">OpsGaurd</span>
+        <span class="logo-mark">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+            <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4Z" />
+          </svg>
+        </span>
+        <span class="logo-name">OpsGuard</span>
       </router-link>
       <el-menu
         :default-active="activeMenu"
@@ -55,7 +59,7 @@
 
     <el-container>
       <el-header class="header">
-        <span class="title">{{ $route.meta.title ?? 'OpsGaurd' }}</span>
+        <span class="title">{{ $route.meta.title ?? 'OpsGuard' }}</span>
         <el-space :size="16">
           <router-link to="/docs" class="docs-link" title="使用文档">
             <el-icon><Document /></el-icon>
@@ -186,8 +190,6 @@ onMounted(loadMe)
   border-radius: 9px;
   background: linear-gradient(135deg, var(--og-accent), var(--og-accent-deep));
   color: var(--og-on-accent);
-  font-weight: 800;
-  font-size: 13px;
 }
 .logo-name {
   color: var(--el-text-color-primary);

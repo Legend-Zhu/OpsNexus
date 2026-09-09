@@ -5,10 +5,10 @@ import (
 	"io"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/audit"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/grpcapi/pb"
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/monitor"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/audit"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/grpcapi/pb"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/monitor"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

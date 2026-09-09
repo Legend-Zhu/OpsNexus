@@ -160,7 +160,7 @@ watch(
 
 const typeTip = computed(() =>
   form.type === 'standalone-container'
-    ? '独立容器：OpsGaurd 之外 docker run 起的容器。需填容器名 + 所在节点 hostname（用于定位查询），端口可选（未填取容器实况）。'
+    ? '独立容器：OpsGuard 之外 docker run 起的容器。需填容器名 + 所在节点 hostname（用于定位查询），端口可选（未填取容器实况）。'
     : '宿主机服务：systemd / 裸进程 / 未容器化端口。填 IP + 端口做探活，探活从所选节点（留空 = manager 本机）发起。',
 )
 

@@ -1,9 +1,9 @@
-# OpsGaurd Web 管理端
+# OpsGuard Web 管理端
 
 智能运维平台的**集群管理端**（类 Rancher）：管理多个 Docker Swarm 集群（经各集群 Worker 的 **gRPC 管理 API** + MCP），并把 **AiNexus**（AI 对话网关/Agent）**内嵌进后端进程**做异常排查——非独立服务，无独立端口，无进程间 HTTP。
 
 ```
-┌──────────────── OpsGaurdWeb 管理端（单进程） ────────────────┐
+┌──────────────── OpsGuardWeb 管理端（单进程） ────────────────┐
 │                                                              │
 │  web/       前端：Vue3 + TypeScript + Element Plus           │
 │              ├─ 仪表盘 / 集群管理 / 工作负载 / 异常排查        │
@@ -28,7 +28,7 @@
 ## 目录结构
 
 ```
-OpsGaurdWeb/
+OpsGuardWeb/
 ├── web/                          # 前端（Vite + Vue3 + TS + Element Plus）
 │   ├── src/
 │   │   ├── api/                  # axios 封装 + 各模块 API 骨架
@@ -56,7 +56,7 @@ OpsGaurdWeb/
 ### 后端
 
 ```bash
-cd OpsGaurdWeb/server
+cd OpsGuardWeb/server
 cp configs/config.yaml configs/config.local.yaml   # 按需修改（ainexus.providers 至少配一个模型）
 go mod tidy
 go run ./cmd/server -config configs/config.local.yaml
@@ -67,7 +67,7 @@ go run ./cmd/server -config configs/config.local.yaml
 ### 前端
 
 ```bash
-cd OpsGaurdWeb/web
+cd OpsGuardWeb/web
 npm install
 npm run dev        # http://localhost:5173（/api 代理到 :8090）
 npm run build      # 产物 dist/

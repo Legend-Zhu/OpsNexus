@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"gitee.com/legeosoft_legendzhu/OpsGaurd/Worker/internal/docker"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 )
 
 // NodeView 一个集群节点的管理面视图（供 HTTP/gRPC 适配层共享）。
