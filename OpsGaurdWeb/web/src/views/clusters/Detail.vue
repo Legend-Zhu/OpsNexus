@@ -149,26 +149,25 @@
         </el-drawer>
       </el-tab-pane>
 
-      <!-- 服务：所有纳管对象（swarm service + standalone 容器 + 裸进程） -->
-      <el-tab-pane :label="`服务 (${inventoryViews.length})`" name="workloads">
+      <!-- 部署：OpsGaurd 部署的 swarm 服务（labels.category 作为分类筛选） -->
+      <el-tab-pane :label="`部署 (${swarmViews.length})`" name="workloads">
         <div class="tab-toolbar">
+          <el-select v-model="deployCatFilter" size="small" style="width: 120px">
+            <el-option label="全部分类" value="all" />
+            <el-option v-for="c in CATEGORY_FILTERS" :key="c.value" :label="c.label" :value="c.value" />
+          </el-select>
+          <span class="flex-fill"></span>
           <el-button size="small" :icon="Refresh" @click="loadInventory">刷新</el-button>
         </div>
-        <el-table v-loading="invLoading" :data="inventoryViews" :empty-text="clusterOffline ? '集群离线（' + (cluster?.err ?? 'Worker 不可达') + '），无法读取服务' : '该集群暂无纳管对象，点右上角「+纳管」接入外部对象'">
+        <el-table v-loading="invLoading" :data="filteredSwarmViews" :empty-text="clusterOffline ? '集群离线（' + (cluster?.err ?? 'Worker 不可达') + '），无法读取服务' : '暂无部署服务，点右上角「部署」创建'">
           <el-table-column label="名称" min-width="130">
             <template #default="{ row }">
-              <el-link v-if="row.source === 'swarm'" type="primary" @click="openDetailByName(row.name)">{{ row.name }}</el-link>
-              <span v-else>{{ row.name }}</span>
+              <el-link type="primary" @click="openDetailByName(row.name)">{{ row.name }}</el-link>
             </template>
           </el-table-column>
-          <el-table-column label="来源" width="70">
+          <el-table-column label="分类" width="100">
             <template #default="{ row }">
-              <el-tag size="small" :type="sourceTagType(row.source)">{{ sourceLabel(row.source) }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="分类" width="90">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.category === 'middleware' ? 'warning' : 'info'" effect="plain">{{ row.category || '—' }}</el-tag>
+              <el-tag size="small" :type="categoryTagType(row.category)" effect="plain">{{ categoryLabel(row.category) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="镜像" prop="image" min-width="200" show-overflow-tooltip />
@@ -187,55 +186,63 @@
           </el-table-column>
           <el-table-column label="操作" width="250" fixed="right">
             <template #default="{ row }">
-              <template v-if="row.source === 'swarm'">
-                <el-button link type="primary" @click="openDetailByName(row.name)">详情</el-button>
-                <el-button link type="primary" @click="openEditService(row)">编辑</el-button>
-                <el-button v-if="!isGlobalWorkload(row.name)" link type="primary" @click="swarmAction(row.name, openScale)">缩放</el-button>
-                <el-button link type="warning" @click="swarmAction(row.name, restart)">重启</el-button>
-                <el-button link type="danger" @click="swarmAction(row.name, remove)">移除</el-button>
-              </template>
-              <template v-else-if="row.source === 'inventory'">
-                <el-button link type="primary" @click="openInvDetail(row)">详情</el-button>
-                <el-button link type="primary" @click="openInvEdit(row)">编辑</el-button>
-                <el-button v-if="row.type === 'standalone-container'" link type="warning" @click="restartStandalone(row)">重启</el-button>
-                <el-button link type="danger" @click="removeInvItem(row)">删除</el-button>
-              </template>
+              <el-button link type="primary" @click="openDetailByName(row.name)">详情</el-button>
+              <el-button link type="primary" @click="openEditService(row)">编辑</el-button>
+              <el-button v-if="!isGlobalWorkload(row.name)" link type="primary" @click="swarmAction(row.name, openScale)">缩放</el-button>
+              <el-button link type="warning" @click="swarmAction(row.name, restart)">重启</el-button>
+              <el-button link type="danger" @click="swarmAction(row.name, remove)">移除</el-button>
             </template>
           </el-table-column>
         </el-table>
       </el-tab-pane>
 
-      <!-- 中间件：swarm middleware + inventory 里 category=middleware 的 -->
-      <el-tab-pane :label="`中间件 (${middlewareViews.length})`" name="middleware">
+      <!-- 纳管：声明接入的外部对象（独立容器 / 宿主机服务），监控由 server 探测执行 -->
+      <el-tab-pane :label="`纳管 (${invOnlyViews.length})`" name="inventory">
         <div class="tab-toolbar">
+          <el-radio-group v-model="invTypeFilter" size="small">
+            <el-radio-button value="all">全部</el-radio-button>
+            <el-radio-button value="standalone-container">独立容器</el-radio-button>
+            <el-radio-button value="host-service">宿主机服务</el-radio-button>
+          </el-radio-group>
+          <el-select v-model="invCatFilter" size="small" style="width: 120px">
+            <el-option label="全部分类" value="all" />
+            <el-option v-for="c in CATEGORY_FILTERS" :key="c.value" :label="c.label" :value="c.value" />
+          </el-select>
+          <span class="flex-fill"></span>
+          <el-button size="small" type="primary" :icon="Plus" @click="openInvAdd">+纳管</el-button>
           <el-button size="small" :icon="Refresh" @click="loadInventory">刷新</el-button>
         </div>
-        <el-table v-loading="invLoading" :data="middlewareViews" empty-text="暂无中间件（swarm 部署加 labels.category=middleware，或点「+纳管」声明 category=middleware 的外部对象）">
-          <el-table-column label="名称" prop="name" min-width="120" />
-          <el-table-column label="来源" width="80">
+        <el-table v-loading="invLoading" :data="filteredInvViews" empty-text="暂无纳管对象，点「+纳管」接入独立容器或宿主机服务">
+          <el-table-column label="名称" prop="name" min-width="130" />
+          <el-table-column label="类型" width="110">
             <template #default="{ row }">
-              <el-tag size="small" :type="sourceTagType(row.source)">{{ sourceLabel(row.source) }}</el-tag>
+              <el-tag size="small" :type="row.type === 'standalone-container' ? 'warning' : 'info'" effect="plain">{{ invTypeLabel(row.type) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="镜像" prop="image" min-width="200" show-overflow-tooltip />
-          <el-table-column label="状态" width="100">
+          <el-table-column label="分类" width="100">
+            <template #default="{ row }">
+              <el-tag size="small" :type="categoryTagType(row.category)" effect="plain">{{ categoryLabel(row.category) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="110">
             <template #default="{ row }">
               <el-tag size="small" :type="statusTagType(row.status)">{{ row.status }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="节点" prop="node" width="140" />
+          <el-table-column label="节点" prop="node" width="130" />
           <el-table-column label="端口" prop="ports" min-width="120" show-overflow-tooltip />
-          <el-table-column label="操作" width="210">
+          <el-table-column label="监控" width="80">
             <template #default="{ row }">
-              <template v-if="row.source === 'swarm'">
-                <el-button link type="primary" @click="openDetailByName(row.name)">详情</el-button>
-              </template>
-              <template v-else-if="row.source === 'inventory'">
-                <el-button link type="primary" @click="openInvDetail(row)">详情</el-button>
-                <el-button link type="primary" @click="openInvEdit(row)">编辑</el-button>
-                <el-button v-if="row.type === 'standalone-container'" link type="warning" @click="restartStandalone(row)">重启</el-button>
-                <el-button link type="danger" @click="removeInvItem(row)">删除</el-button>
-              </template>
+              <el-tag v-if="hasMonitoring(row)" size="small" type="success" effect="plain">已配置</el-tag>
+              <span v-else class="og-dim">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="220" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openInvDetail(row)">详情</el-button>
+              <el-button link type="primary" @click="openInvEdit(row)">编辑</el-button>
+              <el-button v-if="row.type === 'standalone-container'" link type="warning" @click="restartStandalone(row)">重启</el-button>
+              <el-button link type="danger" @click="removeInvItem(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -285,18 +292,18 @@
           <el-button size="small" type="primary" :loading="savingNodeMon" @click="saveNodeMon">保存</el-button>
         </div>
         <div class="tab-toolbar">
-          <span class="og-dim">swarm 服务「下发」推送 Worker 生效；纳管对象「下发」写入纳管清单，由 server 探测执行</span>
+          <span class="og-dim">部署服务「下发」推送 Worker 生效；纳管对象「下发」写入纳管清单，由 server 探测执行</span>
           <div>
             <el-button size="small" :icon="Refresh" @click="loadRules()">刷新</el-button>
             <el-button size="small" type="primary" :icon="Plus" @click="openRule()">新增规则</el-button>
           </div>
         </div>
-        <el-table v-loading="rulesLoading" :data="rules" size="small" empty-text="暂无告警规则（点「新增规则」为本集群服务/纳管对象配置监控）">
+        <el-table v-loading="rulesLoading" :data="rules" size="small" empty-text="暂无告警规则（点「新增规则」为本集群部署服务/纳管对象配置监控）">
           <el-table-column label="服务/对象" min-width="130">
             <template #default="{ row }">
               <span class="mono">{{ row.service }}</span>
               <el-tag size="small" effect="plain" :type="ruleSource(row) === 'inventory' ? 'warning' : 'info'" class="rule-src">
-                {{ ruleSource(row) === 'inventory' ? '纳管' : 'swarm' }}
+                {{ ruleSource(row) === 'inventory' ? '纳管' : '部署' }}
               </el-tag>
             </template>
           </el-table-column>
@@ -352,10 +359,9 @@
         <el-form-item label="集群">
           <el-tag>{{ clusterName }}</el-tag>
         </el-form-item>
-        <el-form-item label="类别">
-          <el-select v-model="deployCategory" style="width: 100%">
-            <el-option label="服务" value="service" />
-            <el-option label="中间件" value="middleware" />
+        <el-form-item label="分类">
+          <el-select v-model="deployCategory" style="width: 100%" filterable allow-create default-first-option placeholder="选择分类，或输入自定义">
+            <el-option v-for="c in CATEGORIES" :key="c.value" :label="`${c.label}（${c.value}）`" :value="c.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="配置" required>
@@ -414,8 +420,8 @@
           <el-tag>{{ clusterName }}</el-tag>
         </el-form-item>
         <el-form-item label="监控对象" required>
-          <el-select v-model="ruleForm.service" style="width: 100%" filterable placeholder="选择本集群的 swarm 服务或纳管对象">
-            <el-option-group label="swarm 服务">
+          <el-select v-model="ruleForm.service" style="width: 100%" filterable placeholder="选择本集群的部署服务或纳管对象">
+            <el-option-group label="部署服务">
               <el-option v-for="v in ruleTargets.swarm" :key="v" :label="v" :value="v" />
             </el-option-group>
             <el-option-group label="纳管对象">
@@ -540,8 +546,8 @@
       :close-on-click-modal="false"
     >
       <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px">
-        声明集群纳管的外部对象（非 OpsGaurd 部署）：standalone 容器（docker run，容器名 + 所在节点）
-        或宿主机服务（IP + 端口探活）。保存后立即出现在服务列表并纳入监控。
+        声明集群纳管的外部对象（非 OpsGaurd 部署）：独立容器（docker run，容器名 + 所在节点）
+        或宿主机服务（IP + 端口探活）。保存后立即出现在「纳管」页签并纳入监控。
       </el-alert>
       <!-- key 每次打开递增 → 组件重建，表单始终反映目标条目快照 -->
       <InventoryItemEditor
@@ -563,11 +569,11 @@
     <el-drawer v-model="invDetailVisible" :title="`${invDetailRow?.name ?? ''} · 纳管对象详情`" size="480px">
       <template v-if="invDetailRow">
         <el-descriptions :column="1" border size="small">
-          <el-descriptions-item label="类型">{{ invDetailRow.type }}</el-descriptions-item>
+          <el-descriptions-item label="类型">{{ invTypeLabel(invDetailRow.type) }}</el-descriptions-item>
           <el-descriptions-item label="状态">
             <el-tag size="small" :type="statusTagType(invDetailRow.status)">{{ invDetailRow.status }}</el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="分类">{{ invDetailRow.category || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="分类">{{ categoryLabel(invDetailRow.category) }}</el-descriptions-item>
           <el-descriptions-item label="引用（ref）">{{ invDetailRow.ref || '—' }}</el-descriptions-item>
           <el-descriptions-item label="所在节点">{{ invDetailRow.node || '—' }}</el-descriptions-item>
           <el-descriptions-item label="端口">{{ invDetailRow.ports || '—' }}</el-descriptions-item>
@@ -589,6 +595,7 @@ import { useRoute } from 'vue-router'
 import { Back, Download, MagicStick, Plus, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import InventoryItemEditor from '@/components/InventoryItemDialog.vue'
+import { CATEGORIES, CATEGORY_FILTERS, categoryLabel, categoryTagType, invTypeLabel, matchCategory } from '@/constants/category'
 import { alertRuleApi, clusterApi, eventApi, inventoryApi, nodeApi, workloadApi } from '@/api'
 import { downloadTextFile } from '@/utils/download'
 import { load as yamlLoad, dump as yamlDump } from 'js-yaml'
@@ -660,14 +667,22 @@ const containers = ref<ContainerInfo[]>([])
 const containersLoading = ref(false)
 const procsLoading = ref(false)
 
-// 工作负载 / 中间件
+// 工作负载（swarm 行点详情/缩放时反查原始 Workload 对象）
 const workloads = ref<Workload[]>([])
 
-// 纳管清单（合并 swarm + inventory，含实时状态）
+// 纳管清单（合并 swarm + inventory，含实时状态）；部署/纳管两 Tab 按 source 互斥拆分
 const invLoading = ref(false)
 const inventoryViews = ref<InventoryView[]>([])
-// 中间件 tab = 纳管清单里 category=middleware 的条目（swarm + standalone + host-service）
-const middlewareViews = computed(() => inventoryViews.value.filter((v) => v.category === 'middleware'))
+const swarmViews = computed(() => inventoryViews.value.filter((v) => v.source === 'swarm'))
+const invOnlyViews = computed(() => inventoryViews.value.filter((v) => v.source === 'inventory'))
+// Tab 内筛选：部署按分类，纳管按类型 + 分类（分类非标准值归「其他」）
+const deployCatFilter = ref('all')
+const invCatFilter = ref('all')
+const invTypeFilter = ref('all')
+const filteredSwarmViews = computed(() => swarmViews.value.filter((v) => matchCategory(v.category, deployCatFilter.value)))
+const filteredInvViews = computed(() =>
+  invOnlyViews.value.filter((v) => matchCategory(v.category, invCatFilter.value) && (invTypeFilter.value === 'all' || v.type === invTypeFilter.value)),
+)
 
 // 纳管对象单条管理（新增/编辑对话框 + 详情抽屉）
 const invItemVisible = ref(false)
@@ -786,7 +801,7 @@ service:
   image: nginx:alpine            # 镜像
   replicas: 2                    # 副本数（mode: global 时勿配）
   labels:
-    category: service            # service=服务 / middleware=中间件（决定归入哪个页签）
+    category: service            # service=业务服务 / middleware=中间件 / infra=基础设施（列表分类筛选，可自定义）
   ports:
     - { target: 80, published: 8080 }   # 容器端口 → 主机端口（ingress 模式任意节点可访问）
   # mode: replicated             # replicated（默认）/ global（每节点一个）
@@ -1024,12 +1039,6 @@ function isGlobalWorkload(name: string): boolean {
   return workloads.value.find((x) => x.name === name)?.mode === 'global'
 }
 
-function sourceTagType(source: string) {
-  return source === 'swarm' ? 'info' : 'warning'
-}
-function sourceLabel(source: string) {
-  return source === 'swarm' ? 'swarm' : '纳管'
-}
 // 状态标签：inventory 状态可能是 "2/3"（副本串）或 "3 running"，解析出健康色
 function statusTagType(status: string) {
   if (status === 'running' || status === 'ok') return 'success'
@@ -1447,7 +1456,7 @@ async function remove(row: Workload) {
   await Promise.all([loadWorkloads(), loadInventory()])
 }
 
-// ---- 重启纳管清单里的 standalone 容器 ----
+// ---- 重启纳管清单里的独立容器（standalone-container） ----
 async function restartStandalone(row: InventoryView) {
   const container = row.ref || row.name
   await ElMessageBox.confirm(
@@ -1578,7 +1587,7 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-// 切 Tab 时按需加载：事件/规则懒加载（30s 内不重复拉）；服务/中间件在 onMounted 预载
+// 切 Tab 时按需加载：事件/规则懒加载（30s 内不重复拉）；部署/纳管在 onMounted 预载
 watch(tab, (t) => {
   if (t === 'events' && Date.now() - eventsLoadedAt.value > 30_000) void loadEvents()
   if (t === 'rules' && Date.now() - rulesLoadedAt.value > 30_000) void loadRules()

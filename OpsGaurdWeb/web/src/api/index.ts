@@ -96,7 +96,7 @@ export const nodeApi = {
     post<{ restarted: string }>(`/v1/clusters/${cluster}/nodes/${nodeId}/containers/restart`, { container }),
 }
 
-// ---- 纳管清单（集群纳管的外部对象：standalone 容器 / 宿主机服务） ----
+// ---- 纳管清单（集群纳管的外部对象：独立容器 / 宿主机服务） ----
 export const inventoryApi = {
   get: (cluster: string) => get<{ items: InventoryView[] }>(`/v1/clusters/${cluster}/inventory`),
   update: (cluster: string, body: InventoryConfig) =>

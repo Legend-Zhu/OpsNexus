@@ -3,7 +3,7 @@
     <el-form label-width="86px" label-position="right" @submit.prevent>
       <el-form-item label="类型" required :error="errors.type">
         <el-radio-group v-model="form.type" @change="onTypeChange">
-          <el-radio-button value="standalone-container">standalone 容器</el-radio-button>
+          <el-radio-button value="standalone-container">独立容器</el-radio-button>
           <el-radio-button value="host-service">宿主机服务</el-radio-button>
         </el-radio-group>
       </el-form-item>
@@ -49,13 +49,10 @@
           allow-create
           default-first-option
           clearable
-          placeholder="middleware / business / infra / service"
+          placeholder="业务服务 / 中间件 / 基础设施，可输入自定义"
           style="width: 100%"
         >
-          <el-option label="middleware（中间件）" value="middleware" />
-          <el-option label="business（业务）" value="business" />
-          <el-option label="infra（基础设施）" value="infra" />
-          <el-option label="service（服务）" value="service" />
+          <el-option v-for="c in CATEGORIES" :key="c.value" :label="`${c.label}（${c.value}）`" :value="c.value" />
         </el-select>
       </el-form-item>
       <el-form-item label="描述">
@@ -96,6 +93,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { MagicStick } from '@element-plus/icons-vue'
+import { CATEGORIES } from '@/constants/category'
 import { load as yamlLoad, dump as yamlDump } from 'js-yaml'
 import type { InventoryItem, Monitoring } from '@/types'
 
@@ -162,7 +160,7 @@ watch(
 
 const typeTip = computed(() =>
   form.type === 'standalone-container'
-    ? 'standalone 容器：OpsGaurd 之外 docker run 起的容器。需填容器名 + 所在节点 hostname（用于定位查询），端口可选（未填取容器实况）。'
+    ? '独立容器：OpsGaurd 之外 docker run 起的容器。需填容器名 + 所在节点 hostname（用于定位查询），端口可选（未填取容器实况）。'
     : '宿主机服务：systemd / 裸进程 / 未容器化端口。填 IP + 端口做探活，探活从所选节点（留空 = manager 本机）发起。',
 )
 
@@ -190,7 +188,7 @@ function validate(): boolean {
     errors.name = '名称已被其他纳管对象占用'
   }
   if (!form.ref.trim()) errors.ref = '必填'
-  if (form.type === 'standalone-container' && !form.node.trim()) errors.node = 'standalone 容器必填所在节点'
+  if (form.type === 'standalone-container' && !form.node.trim()) errors.node = '独立容器必填所在节点'
   const badPort = (form.ports ?? []).find((p) => !/^\d{1,5}$/.test(p) || Number(p) < 1 || Number(p) > 65535)
   if (badPort) errors.ports = `端口 ${badPort} 非法（1-65535）`
   if (form.type === 'host-service' && !form.ref.includes(':') && !(form.ports ?? []).length) {

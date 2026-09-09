@@ -7,7 +7,7 @@ import { getToken } from '@/api/http'
  *  - /dashboard      总览（在线集群 / 未处理告警 / 巡检异常 / 项目数）
  *  - /projects       项目（管理层级第一层）
  *  - /clusters       集群列表
- *  - /clusters/:name 集群详情（节点 / 容器与服务 / 中间件 / 监控 / 事件）
+ *  - /clusters/:name 集群详情（节点 / 部署 / 纳管 / 事件 / 告警规则）
  *  - /alerts /patrol /troubleshoot /notify /system
  *  - /login          登录（本地账号 + SSO）
  *  - /sso/callback   SSO 回调落地页（读 #token= 后跳首页）
