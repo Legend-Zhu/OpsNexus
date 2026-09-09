@@ -680,6 +680,70 @@ func (x *RemoveRequest) GetName() string {
 	return ""
 }
 
+// DistributeImageRequest pre-pulls `image` on the target nodes. Targeting
+// defaults to the nodes currently running `service`'s tasks (the nodes a
+// rolling cutover will land on); all_nodes=true widens to every ready node.
+// image must be the full pullable reference (e.g. <relay>:<port>/<repo>:<tag>).
+type DistributeImageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Image         string                 `protobuf:"bytes,1,opt,name=image,proto3" json:"image,omitempty"`
+	Service       string                 `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
+	AllNodes      bool                   `protobuf:"varint,3,opt,name=all_nodes,json=allNodes,proto3" json:"all_nodes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DistributeImageRequest) Reset() {
+	*x = DistributeImageRequest{}
+	mi := &file_opsguard_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DistributeImageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DistributeImageRequest) ProtoMessage() {}
+
+func (x *DistributeImageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_opsguard_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DistributeImageRequest.ProtoReflect.Descriptor instead.
+func (*DistributeImageRequest) Descriptor() ([]byte, []int) {
+	return file_opsguard_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DistributeImageRequest) GetImage() string {
+	if x != nil {
+		return x.Image
+	}
+	return ""
+}
+
+func (x *DistributeImageRequest) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
+}
+
+func (x *DistributeImageRequest) GetAllNodes() bool {
+	if x != nil {
+		return x.AllNodes
+	}
+	return false
+}
+
 type GetOperationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -689,7 +753,7 @@ type GetOperationRequest struct {
 
 func (x *GetOperationRequest) Reset() {
 	*x = GetOperationRequest{}
-	mi := &file_opsguard_proto_msgTypes[12]
+	mi := &file_opsguard_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -701,7 +765,7 @@ func (x *GetOperationRequest) String() string {
 func (*GetOperationRequest) ProtoMessage() {}
 
 func (x *GetOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[12]
+	mi := &file_opsguard_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -714,7 +778,7 @@ func (x *GetOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOperationRequest.ProtoReflect.Descriptor instead.
 func (*GetOperationRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{12}
+	return file_opsguard_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetOperationRequest) GetId() string {
@@ -744,7 +808,7 @@ type Operation struct {
 
 func (x *Operation) Reset() {
 	*x = Operation{}
-	mi := &file_opsguard_proto_msgTypes[13]
+	mi := &file_opsguard_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -756,7 +820,7 @@ func (x *Operation) String() string {
 func (*Operation) ProtoMessage() {}
 
 func (x *Operation) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[13]
+	mi := &file_opsguard_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -769,7 +833,7 @@ func (x *Operation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Operation.ProtoReflect.Descriptor instead.
 func (*Operation) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{13}
+	return file_opsguard_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Operation) GetId() string {
@@ -858,7 +922,7 @@ type ListNodesResponse struct {
 
 func (x *ListNodesResponse) Reset() {
 	*x = ListNodesResponse{}
-	mi := &file_opsguard_proto_msgTypes[14]
+	mi := &file_opsguard_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -870,7 +934,7 @@ func (x *ListNodesResponse) String() string {
 func (*ListNodesResponse) ProtoMessage() {}
 
 func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[14]
+	mi := &file_opsguard_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -883,7 +947,7 @@ func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodesResponse.ProtoReflect.Descriptor instead.
 func (*ListNodesResponse) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{14}
+	return file_opsguard_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListNodesResponse) GetNodes() []*Node {
@@ -916,7 +980,7 @@ type Node struct {
 
 func (x *Node) Reset() {
 	*x = Node{}
-	mi := &file_opsguard_proto_msgTypes[15]
+	mi := &file_opsguard_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -928,7 +992,7 @@ func (x *Node) String() string {
 func (*Node) ProtoMessage() {}
 
 func (x *Node) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[15]
+	mi := &file_opsguard_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -941,7 +1005,7 @@ func (x *Node) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Node.ProtoReflect.Descriptor instead.
 func (*Node) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{15}
+	return file_opsguard_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Node) GetId() string {
@@ -1050,7 +1114,7 @@ type WatchNodeStatsRequest struct {
 
 func (x *WatchNodeStatsRequest) Reset() {
 	*x = WatchNodeStatsRequest{}
-	mi := &file_opsguard_proto_msgTypes[16]
+	mi := &file_opsguard_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1062,7 +1126,7 @@ func (x *WatchNodeStatsRequest) String() string {
 func (*WatchNodeStatsRequest) ProtoMessage() {}
 
 func (x *WatchNodeStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[16]
+	mi := &file_opsguard_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1075,7 +1139,7 @@ func (x *WatchNodeStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchNodeStatsRequest.ProtoReflect.Descriptor instead.
 func (*WatchNodeStatsRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{16}
+	return file_opsguard_proto_rawDescGZIP(), []int{17}
 }
 
 // NodeStatsUpdate carries either the base node list (kind="init", emitted
@@ -1100,7 +1164,7 @@ type NodeStatsUpdate struct {
 
 func (x *NodeStatsUpdate) Reset() {
 	*x = NodeStatsUpdate{}
-	mi := &file_opsguard_proto_msgTypes[17]
+	mi := &file_opsguard_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1112,7 +1176,7 @@ func (x *NodeStatsUpdate) String() string {
 func (*NodeStatsUpdate) ProtoMessage() {}
 
 func (x *NodeStatsUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[17]
+	mi := &file_opsguard_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1125,7 +1189,7 @@ func (x *NodeStatsUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeStatsUpdate.ProtoReflect.Descriptor instead.
 func (*NodeStatsUpdate) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{17}
+	return file_opsguard_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *NodeStatsUpdate) GetKind() string {
@@ -1209,7 +1273,7 @@ type NodeStatsResponse struct {
 
 func (x *NodeStatsResponse) Reset() {
 	*x = NodeStatsResponse{}
-	mi := &file_opsguard_proto_msgTypes[18]
+	mi := &file_opsguard_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1221,7 +1285,7 @@ func (x *NodeStatsResponse) String() string {
 func (*NodeStatsResponse) ProtoMessage() {}
 
 func (x *NodeStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[18]
+	mi := &file_opsguard_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1234,7 +1298,7 @@ func (x *NodeStatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeStatsResponse.ProtoReflect.Descriptor instead.
 func (*NodeStatsResponse) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{18}
+	return file_opsguard_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *NodeStatsResponse) GetNode() string {
@@ -1301,7 +1365,7 @@ type ContainerStat struct {
 
 func (x *ContainerStat) Reset() {
 	*x = ContainerStat{}
-	mi := &file_opsguard_proto_msgTypes[19]
+	mi := &file_opsguard_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1313,7 +1377,7 @@ func (x *ContainerStat) String() string {
 func (*ContainerStat) ProtoMessage() {}
 
 func (x *ContainerStat) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[19]
+	mi := &file_opsguard_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1326,7 +1390,7 @@ func (x *ContainerStat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStat.ProtoReflect.Descriptor instead.
 func (*ContainerStat) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{19}
+	return file_opsguard_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ContainerStat) GetContainerId() string {
@@ -1390,7 +1454,7 @@ type NodeProcessesRequest struct {
 
 func (x *NodeProcessesRequest) Reset() {
 	*x = NodeProcessesRequest{}
-	mi := &file_opsguard_proto_msgTypes[20]
+	mi := &file_opsguard_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1402,7 +1466,7 @@ func (x *NodeProcessesRequest) String() string {
 func (*NodeProcessesRequest) ProtoMessage() {}
 
 func (x *NodeProcessesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[20]
+	mi := &file_opsguard_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1415,7 +1479,7 @@ func (x *NodeProcessesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeProcessesRequest.ProtoReflect.Descriptor instead.
 func (*NodeProcessesRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{20}
+	return file_opsguard_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *NodeProcessesRequest) GetNodeId() string {
@@ -1458,7 +1522,7 @@ type NodeContainersRequest struct {
 
 func (x *NodeContainersRequest) Reset() {
 	*x = NodeContainersRequest{}
-	mi := &file_opsguard_proto_msgTypes[21]
+	mi := &file_opsguard_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1470,7 +1534,7 @@ func (x *NodeContainersRequest) String() string {
 func (*NodeContainersRequest) ProtoMessage() {}
 
 func (x *NodeContainersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[21]
+	mi := &file_opsguard_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1483,7 +1547,7 @@ func (x *NodeContainersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeContainersRequest.ProtoReflect.Descriptor instead.
 func (*NodeContainersRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{21}
+	return file_opsguard_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *NodeContainersRequest) GetNodeId() string {
@@ -1503,7 +1567,7 @@ type NodeContainersResponse struct {
 
 func (x *NodeContainersResponse) Reset() {
 	*x = NodeContainersResponse{}
-	mi := &file_opsguard_proto_msgTypes[22]
+	mi := &file_opsguard_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1515,7 +1579,7 @@ func (x *NodeContainersResponse) String() string {
 func (*NodeContainersResponse) ProtoMessage() {}
 
 func (x *NodeContainersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[22]
+	mi := &file_opsguard_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1528,7 +1592,7 @@ func (x *NodeContainersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeContainersResponse.ProtoReflect.Descriptor instead.
 func (*NodeContainersResponse) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{22}
+	return file_opsguard_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *NodeContainersResponse) GetNode() string {
@@ -1560,7 +1624,7 @@ type ContainerInfo struct {
 
 func (x *ContainerInfo) Reset() {
 	*x = ContainerInfo{}
-	mi := &file_opsguard_proto_msgTypes[23]
+	mi := &file_opsguard_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1572,7 +1636,7 @@ func (x *ContainerInfo) String() string {
 func (*ContainerInfo) ProtoMessage() {}
 
 func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[23]
+	mi := &file_opsguard_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1585,7 +1649,7 @@ func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerInfo.ProtoReflect.Descriptor instead.
 func (*ContainerInfo) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{23}
+	return file_opsguard_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ContainerInfo) GetId() string {
@@ -1649,7 +1713,7 @@ type ContainerActionRequest struct {
 
 func (x *ContainerActionRequest) Reset() {
 	*x = ContainerActionRequest{}
-	mi := &file_opsguard_proto_msgTypes[24]
+	mi := &file_opsguard_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1661,7 +1725,7 @@ func (x *ContainerActionRequest) String() string {
 func (*ContainerActionRequest) ProtoMessage() {}
 
 func (x *ContainerActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[24]
+	mi := &file_opsguard_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1674,7 +1738,7 @@ func (x *ContainerActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerActionRequest.ProtoReflect.Descriptor instead.
 func (*ContainerActionRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{24}
+	return file_opsguard_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ContainerActionRequest) GetNodeId() string {
@@ -1703,7 +1767,7 @@ type ContainerActionResult struct {
 
 func (x *ContainerActionResult) Reset() {
 	*x = ContainerActionResult{}
-	mi := &file_opsguard_proto_msgTypes[25]
+	mi := &file_opsguard_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1715,7 +1779,7 @@ func (x *ContainerActionResult) String() string {
 func (*ContainerActionResult) ProtoMessage() {}
 
 func (x *ContainerActionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[25]
+	mi := &file_opsguard_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1728,7 +1792,7 @@ func (x *ContainerActionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerActionResult.ProtoReflect.Descriptor instead.
 func (*ContainerActionResult) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{25}
+	return file_opsguard_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ContainerActionResult) GetNode() string {
@@ -1770,7 +1834,7 @@ type ProcessesResponse struct {
 
 func (x *ProcessesResponse) Reset() {
 	*x = ProcessesResponse{}
-	mi := &file_opsguard_proto_msgTypes[26]
+	mi := &file_opsguard_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1782,7 +1846,7 @@ func (x *ProcessesResponse) String() string {
 func (*ProcessesResponse) ProtoMessage() {}
 
 func (x *ProcessesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[26]
+	mi := &file_opsguard_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1795,7 +1859,7 @@ func (x *ProcessesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessesResponse.ProtoReflect.Descriptor instead.
 func (*ProcessesResponse) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{26}
+	return file_opsguard_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ProcessesResponse) GetNode() string {
@@ -1833,7 +1897,7 @@ type ProcessInfo struct {
 
 func (x *ProcessInfo) Reset() {
 	*x = ProcessInfo{}
-	mi := &file_opsguard_proto_msgTypes[27]
+	mi := &file_opsguard_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1845,7 +1909,7 @@ func (x *ProcessInfo) String() string {
 func (*ProcessInfo) ProtoMessage() {}
 
 func (x *ProcessInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[27]
+	mi := &file_opsguard_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1858,7 +1922,7 @@ func (x *ProcessInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessInfo.ProtoReflect.Descriptor instead.
 func (*ProcessInfo) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{27}
+	return file_opsguard_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ProcessInfo) GetPid() int32 {
@@ -1915,7 +1979,7 @@ type CheckPortRequest struct {
 
 func (x *CheckPortRequest) Reset() {
 	*x = CheckPortRequest{}
-	mi := &file_opsguard_proto_msgTypes[28]
+	mi := &file_opsguard_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1927,7 +1991,7 @@ func (x *CheckPortRequest) String() string {
 func (*CheckPortRequest) ProtoMessage() {}
 
 func (x *CheckPortRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[28]
+	mi := &file_opsguard_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1940,7 +2004,7 @@ func (x *CheckPortRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckPortRequest.ProtoReflect.Descriptor instead.
 func (*CheckPortRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{28}
+	return file_opsguard_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CheckPortRequest) GetNodeId() string {
@@ -1985,7 +2049,7 @@ type PortCheckResult struct {
 
 func (x *PortCheckResult) Reset() {
 	*x = PortCheckResult{}
-	mi := &file_opsguard_proto_msgTypes[29]
+	mi := &file_opsguard_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1997,7 +2061,7 @@ func (x *PortCheckResult) String() string {
 func (*PortCheckResult) ProtoMessage() {}
 
 func (x *PortCheckResult) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[29]
+	mi := &file_opsguard_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2010,7 +2074,7 @@ func (x *PortCheckResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortCheckResult.ProtoReflect.Descriptor instead.
 func (*PortCheckResult) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{29}
+	return file_opsguard_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PortCheckResult) GetNode() string {
@@ -2070,7 +2134,7 @@ type CheckHTTPRequest struct {
 
 func (x *CheckHTTPRequest) Reset() {
 	*x = CheckHTTPRequest{}
-	mi := &file_opsguard_proto_msgTypes[30]
+	mi := &file_opsguard_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2082,7 +2146,7 @@ func (x *CheckHTTPRequest) String() string {
 func (*CheckHTTPRequest) ProtoMessage() {}
 
 func (x *CheckHTTPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[30]
+	mi := &file_opsguard_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2095,7 +2159,7 @@ func (x *CheckHTTPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckHTTPRequest.ProtoReflect.Descriptor instead.
 func (*CheckHTTPRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{30}
+	return file_opsguard_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CheckHTTPRequest) GetNodeId() string {
@@ -2161,7 +2225,7 @@ type HTTPCheckResult struct {
 
 func (x *HTTPCheckResult) Reset() {
 	*x = HTTPCheckResult{}
-	mi := &file_opsguard_proto_msgTypes[31]
+	mi := &file_opsguard_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2173,7 +2237,7 @@ func (x *HTTPCheckResult) String() string {
 func (*HTTPCheckResult) ProtoMessage() {}
 
 func (x *HTTPCheckResult) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[31]
+	mi := &file_opsguard_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2186,7 +2250,7 @@ func (x *HTTPCheckResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPCheckResult.ProtoReflect.Descriptor instead.
 func (*HTTPCheckResult) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{31}
+	return file_opsguard_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *HTTPCheckResult) GetNode() string {
@@ -2243,7 +2307,7 @@ type CheckFlowRequest struct {
 
 func (x *CheckFlowRequest) Reset() {
 	*x = CheckFlowRequest{}
-	mi := &file_opsguard_proto_msgTypes[32]
+	mi := &file_opsguard_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2255,7 +2319,7 @@ func (x *CheckFlowRequest) String() string {
 func (*CheckFlowRequest) ProtoMessage() {}
 
 func (x *CheckFlowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[32]
+	mi := &file_opsguard_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2268,7 +2332,7 @@ func (x *CheckFlowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckFlowRequest.ProtoReflect.Descriptor instead.
 func (*CheckFlowRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{32}
+	return file_opsguard_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CheckFlowRequest) GetNodeId() string {
@@ -2315,7 +2379,7 @@ type FlowStep struct {
 
 func (x *FlowStep) Reset() {
 	*x = FlowStep{}
-	mi := &file_opsguard_proto_msgTypes[33]
+	mi := &file_opsguard_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2327,7 +2391,7 @@ func (x *FlowStep) String() string {
 func (*FlowStep) ProtoMessage() {}
 
 func (x *FlowStep) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[33]
+	mi := &file_opsguard_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2340,7 +2404,7 @@ func (x *FlowStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowStep.ProtoReflect.Descriptor instead.
 func (*FlowStep) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{33}
+	return file_opsguard_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *FlowStep) GetName() string {
@@ -2413,7 +2477,7 @@ type FlowCheckResult struct {
 
 func (x *FlowCheckResult) Reset() {
 	*x = FlowCheckResult{}
-	mi := &file_opsguard_proto_msgTypes[34]
+	mi := &file_opsguard_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2425,7 +2489,7 @@ func (x *FlowCheckResult) String() string {
 func (*FlowCheckResult) ProtoMessage() {}
 
 func (x *FlowCheckResult) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[34]
+	mi := &file_opsguard_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2438,7 +2502,7 @@ func (x *FlowCheckResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowCheckResult.ProtoReflect.Descriptor instead.
 func (*FlowCheckResult) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{34}
+	return file_opsguard_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *FlowCheckResult) GetNode() string {
@@ -2497,7 +2561,7 @@ type FlowStepResult struct {
 
 func (x *FlowStepResult) Reset() {
 	*x = FlowStepResult{}
-	mi := &file_opsguard_proto_msgTypes[35]
+	mi := &file_opsguard_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2509,7 +2573,7 @@ func (x *FlowStepResult) String() string {
 func (*FlowStepResult) ProtoMessage() {}
 
 func (x *FlowStepResult) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[35]
+	mi := &file_opsguard_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2522,7 +2586,7 @@ func (x *FlowStepResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowStepResult.ProtoReflect.Descriptor instead.
 func (*FlowStepResult) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{35}
+	return file_opsguard_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *FlowStepResult) GetName() string {
@@ -2580,7 +2644,7 @@ type ListEventsRequest struct {
 
 func (x *ListEventsRequest) Reset() {
 	*x = ListEventsRequest{}
-	mi := &file_opsguard_proto_msgTypes[36]
+	mi := &file_opsguard_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2592,7 +2656,7 @@ func (x *ListEventsRequest) String() string {
 func (*ListEventsRequest) ProtoMessage() {}
 
 func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[36]
+	mi := &file_opsguard_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2605,7 +2669,7 @@ func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListEventsRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{36}
+	return file_opsguard_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListEventsRequest) GetService() string {
@@ -2647,7 +2711,7 @@ type ListEventsResponse struct {
 
 func (x *ListEventsResponse) Reset() {
 	*x = ListEventsResponse{}
-	mi := &file_opsguard_proto_msgTypes[37]
+	mi := &file_opsguard_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2659,7 +2723,7 @@ func (x *ListEventsResponse) String() string {
 func (*ListEventsResponse) ProtoMessage() {}
 
 func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[37]
+	mi := &file_opsguard_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2672,7 +2736,7 @@ func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListEventsResponse) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{37}
+	return file_opsguard_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListEventsResponse) GetEventsJson() []byte {
@@ -2692,7 +2756,7 @@ type ListAuditRequest struct {
 
 func (x *ListAuditRequest) Reset() {
 	*x = ListAuditRequest{}
-	mi := &file_opsguard_proto_msgTypes[38]
+	mi := &file_opsguard_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2704,7 +2768,7 @@ func (x *ListAuditRequest) String() string {
 func (*ListAuditRequest) ProtoMessage() {}
 
 func (x *ListAuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[38]
+	mi := &file_opsguard_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2717,7 +2781,7 @@ func (x *ListAuditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{38}
+	return file_opsguard_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListAuditRequest) GetAction() string {
@@ -2743,7 +2807,7 @@ type ListAuditResponse struct {
 
 func (x *ListAuditResponse) Reset() {
 	*x = ListAuditResponse{}
-	mi := &file_opsguard_proto_msgTypes[39]
+	mi := &file_opsguard_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2755,7 +2819,7 @@ func (x *ListAuditResponse) String() string {
 func (*ListAuditResponse) ProtoMessage() {}
 
 func (x *ListAuditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[39]
+	mi := &file_opsguard_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2768,7 +2832,7 @@ func (x *ListAuditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditResponse.ProtoReflect.Descriptor instead.
 func (*ListAuditResponse) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{39}
+	return file_opsguard_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListAuditResponse) GetEntriesJson() []byte {
@@ -2790,7 +2854,7 @@ type StreamLogsRequest struct {
 
 func (x *StreamLogsRequest) Reset() {
 	*x = StreamLogsRequest{}
-	mi := &file_opsguard_proto_msgTypes[40]
+	mi := &file_opsguard_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2802,7 +2866,7 @@ func (x *StreamLogsRequest) String() string {
 func (*StreamLogsRequest) ProtoMessage() {}
 
 func (x *StreamLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[40]
+	mi := &file_opsguard_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2815,7 +2879,7 @@ func (x *StreamLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamLogsRequest.ProtoReflect.Descriptor instead.
 func (*StreamLogsRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{40}
+	return file_opsguard_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *StreamLogsRequest) GetService() string {
@@ -2857,7 +2921,7 @@ type LogLine struct {
 
 func (x *LogLine) Reset() {
 	*x = LogLine{}
-	mi := &file_opsguard_proto_msgTypes[41]
+	mi := &file_opsguard_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2869,7 +2933,7 @@ func (x *LogLine) String() string {
 func (*LogLine) ProtoMessage() {}
 
 func (x *LogLine) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[41]
+	mi := &file_opsguard_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2882,7 +2946,7 @@ func (x *LogLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogLine.ProtoReflect.Descriptor instead.
 func (*LogLine) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{41}
+	return file_opsguard_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *LogLine) GetTs() string {
@@ -2920,7 +2984,7 @@ type SubscribeRequest struct {
 
 func (x *SubscribeRequest) Reset() {
 	*x = SubscribeRequest{}
-	mi := &file_opsguard_proto_msgTypes[42]
+	mi := &file_opsguard_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2932,7 +2996,7 @@ func (x *SubscribeRequest) String() string {
 func (*SubscribeRequest) ProtoMessage() {}
 
 func (x *SubscribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[42]
+	mi := &file_opsguard_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2945,7 +3009,7 @@ func (x *SubscribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeRequest) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{42}
+	return file_opsguard_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SubscribeRequest) GetAfterSeq() int64 {
@@ -2979,7 +3043,7 @@ type MonitorEvent struct {
 
 func (x *MonitorEvent) Reset() {
 	*x = MonitorEvent{}
-	mi := &file_opsguard_proto_msgTypes[43]
+	mi := &file_opsguard_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2991,7 +3055,7 @@ func (x *MonitorEvent) String() string {
 func (*MonitorEvent) ProtoMessage() {}
 
 func (x *MonitorEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[43]
+	mi := &file_opsguard_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3004,7 +3068,7 @@ func (x *MonitorEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MonitorEvent.ProtoReflect.Descriptor instead.
 func (*MonitorEvent) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{43}
+	return file_opsguard_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *MonitorEvent) GetSeq() int64 {
@@ -3082,7 +3146,7 @@ type AuditEntry struct {
 
 func (x *AuditEntry) Reset() {
 	*x = AuditEntry{}
-	mi := &file_opsguard_proto_msgTypes[44]
+	mi := &file_opsguard_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3094,7 +3158,7 @@ func (x *AuditEntry) String() string {
 func (*AuditEntry) ProtoMessage() {}
 
 func (x *AuditEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[44]
+	mi := &file_opsguard_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3107,7 +3171,7 @@ func (x *AuditEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditEntry.ProtoReflect.Descriptor instead.
 func (*AuditEntry) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{44}
+	return file_opsguard_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *AuditEntry) GetSeq() int64 {
@@ -3215,7 +3279,7 @@ type TunnelFrame struct {
 
 func (x *TunnelFrame) Reset() {
 	*x = TunnelFrame{}
-	mi := &file_opsguard_proto_msgTypes[45]
+	mi := &file_opsguard_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3227,7 +3291,7 @@ func (x *TunnelFrame) String() string {
 func (*TunnelFrame) ProtoMessage() {}
 
 func (x *TunnelFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[45]
+	mi := &file_opsguard_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3240,7 +3304,7 @@ func (x *TunnelFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunnelFrame.ProtoReflect.Descriptor instead.
 func (*TunnelFrame) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{45}
+	return file_opsguard_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *TunnelFrame) GetId() string {
@@ -3325,7 +3389,7 @@ type TunnelHeader struct {
 
 func (x *TunnelHeader) Reset() {
 	*x = TunnelHeader{}
-	mi := &file_opsguard_proto_msgTypes[46]
+	mi := &file_opsguard_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3337,7 +3401,7 @@ func (x *TunnelHeader) String() string {
 func (*TunnelHeader) ProtoMessage() {}
 
 func (x *TunnelHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_opsguard_proto_msgTypes[46]
+	mi := &file_opsguard_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3350,7 +3414,7 @@ func (x *TunnelHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunnelHeader.ProtoReflect.Descriptor instead.
 func (*TunnelHeader) Descriptor() ([]byte, []int) {
-	return file_opsguard_proto_rawDescGZIP(), []int{46}
+	return file_opsguard_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *TunnelHeader) GetKey() string {
@@ -3411,7 +3475,11 @@ const file_opsguard_proto_rawDesc = "" +
 	"\x0eRestartRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"#\n" +
 	"\rRemoveRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"%\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"e\n" +
+	"\x16DistributeImageRequest\x12\x14\n" +
+	"\x05image\x18\x01 \x01(\tR\x05image\x12\x18\n" +
+	"\aservice\x18\x02 \x01(\tR\aservice\x12\x1b\n" +
+	"\tall_nodes\x18\x03 \x01(\bR\ballNodes\"%\n" +
 	"\x13GetOperationRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x9c\x02\n" +
 	"\tOperation\x12\x0e\n" +
@@ -3658,7 +3726,7 @@ const file_opsguard_proto_rawDesc = "" +
 	"reqChunked\"6\n" +
 	"\fTunnelHeader\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value2\x98\x0e\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value2\xe8\x0e\n" +
 	"\x11ManagementService\x12-\n" +
 	"\x04Ping\x12\x12.opsguard.v1.Empty\x1a\x11.opsguard.v1.Pong\x121\n" +
 	"\x04Self\x12\x12.opsguard.v1.Empty\x1a\x15.opsguard.v1.SelfInfo\x12S\n" +
@@ -3669,7 +3737,8 @@ const file_opsguard_proto_rawDesc = "" +
 	"\x06Update\x12\x1a.opsguard.v1.UpdateRequest\x1a\x16.opsguard.v1.Operation\x12:\n" +
 	"\x05Scale\x12\x19.opsguard.v1.ScaleRequest\x1a\x16.opsguard.v1.Operation\x12>\n" +
 	"\aRestart\x12\x1b.opsguard.v1.RestartRequest\x1a\x16.opsguard.v1.Operation\x12<\n" +
-	"\x06Remove\x12\x1a.opsguard.v1.RemoveRequest\x1a\x16.opsguard.v1.Operation\x12H\n" +
+	"\x06Remove\x12\x1a.opsguard.v1.RemoveRequest\x1a\x16.opsguard.v1.Operation\x12N\n" +
+	"\x0fDistributeImage\x12#.opsguard.v1.DistributeImageRequest\x1a\x16.opsguard.v1.Operation\x12H\n" +
 	"\fGetOperation\x12 .opsguard.v1.GetOperationRequest\x1a\x16.opsguard.v1.Operation\x12?\n" +
 	"\tListNodes\x12\x12.opsguard.v1.Empty\x1a\x1e.opsguard.v1.ListNodesResponse\x12?\n" +
 	"\tNodeStats\x12\x12.opsguard.v1.Empty\x1a\x1e.opsguard.v1.NodeStatsResponse\x12T\n" +
@@ -3701,7 +3770,7 @@ func file_opsguard_proto_rawDescGZIP() []byte {
 	return file_opsguard_proto_rawDescData
 }
 
-var file_opsguard_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
+var file_opsguard_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_opsguard_proto_goTypes = []any{
 	(*Empty)(nil),                  // 0: opsguard.v1.Empty
 	(*Pong)(nil),                   // 1: opsguard.v1.Pong
@@ -3715,62 +3784,63 @@ var file_opsguard_proto_goTypes = []any{
 	(*ScaleRequest)(nil),           // 9: opsguard.v1.ScaleRequest
 	(*RestartRequest)(nil),         // 10: opsguard.v1.RestartRequest
 	(*RemoveRequest)(nil),          // 11: opsguard.v1.RemoveRequest
-	(*GetOperationRequest)(nil),    // 12: opsguard.v1.GetOperationRequest
-	(*Operation)(nil),              // 13: opsguard.v1.Operation
-	(*ListNodesResponse)(nil),      // 14: opsguard.v1.ListNodesResponse
-	(*Node)(nil),                   // 15: opsguard.v1.Node
-	(*WatchNodeStatsRequest)(nil),  // 16: opsguard.v1.WatchNodeStatsRequest
-	(*NodeStatsUpdate)(nil),        // 17: opsguard.v1.NodeStatsUpdate
-	(*NodeStatsResponse)(nil),      // 18: opsguard.v1.NodeStatsResponse
-	(*ContainerStat)(nil),          // 19: opsguard.v1.ContainerStat
-	(*NodeProcessesRequest)(nil),   // 20: opsguard.v1.NodeProcessesRequest
-	(*NodeContainersRequest)(nil),  // 21: opsguard.v1.NodeContainersRequest
-	(*NodeContainersResponse)(nil), // 22: opsguard.v1.NodeContainersResponse
-	(*ContainerInfo)(nil),          // 23: opsguard.v1.ContainerInfo
-	(*ContainerActionRequest)(nil), // 24: opsguard.v1.ContainerActionRequest
-	(*ContainerActionResult)(nil),  // 25: opsguard.v1.ContainerActionResult
-	(*ProcessesResponse)(nil),      // 26: opsguard.v1.ProcessesResponse
-	(*ProcessInfo)(nil),            // 27: opsguard.v1.ProcessInfo
-	(*CheckPortRequest)(nil),       // 28: opsguard.v1.CheckPortRequest
-	(*PortCheckResult)(nil),        // 29: opsguard.v1.PortCheckResult
-	(*CheckHTTPRequest)(nil),       // 30: opsguard.v1.CheckHTTPRequest
-	(*HTTPCheckResult)(nil),        // 31: opsguard.v1.HTTPCheckResult
-	(*CheckFlowRequest)(nil),       // 32: opsguard.v1.CheckFlowRequest
-	(*FlowStep)(nil),               // 33: opsguard.v1.FlowStep
-	(*FlowCheckResult)(nil),        // 34: opsguard.v1.FlowCheckResult
-	(*FlowStepResult)(nil),         // 35: opsguard.v1.FlowStepResult
-	(*ListEventsRequest)(nil),      // 36: opsguard.v1.ListEventsRequest
-	(*ListEventsResponse)(nil),     // 37: opsguard.v1.ListEventsResponse
-	(*ListAuditRequest)(nil),       // 38: opsguard.v1.ListAuditRequest
-	(*ListAuditResponse)(nil),      // 39: opsguard.v1.ListAuditResponse
-	(*StreamLogsRequest)(nil),      // 40: opsguard.v1.StreamLogsRequest
-	(*LogLine)(nil),                // 41: opsguard.v1.LogLine
-	(*SubscribeRequest)(nil),       // 42: opsguard.v1.SubscribeRequest
-	(*MonitorEvent)(nil),           // 43: opsguard.v1.MonitorEvent
-	(*AuditEntry)(nil),             // 44: opsguard.v1.AuditEntry
-	(*TunnelFrame)(nil),            // 45: opsguard.v1.TunnelFrame
-	(*TunnelHeader)(nil),           // 46: opsguard.v1.TunnelHeader
-	nil,                            // 47: opsguard.v1.CheckHTTPRequest.HeadersEntry
-	nil,                            // 48: opsguard.v1.CheckFlowRequest.VarsEntry
-	nil,                            // 49: opsguard.v1.FlowStep.HeadersEntry
-	nil,                            // 50: opsguard.v1.FlowStep.ExtractEntry
-	(*timestamppb.Timestamp)(nil),  // 51: google.protobuf.Timestamp
+	(*DistributeImageRequest)(nil), // 12: opsguard.v1.DistributeImageRequest
+	(*GetOperationRequest)(nil),    // 13: opsguard.v1.GetOperationRequest
+	(*Operation)(nil),              // 14: opsguard.v1.Operation
+	(*ListNodesResponse)(nil),      // 15: opsguard.v1.ListNodesResponse
+	(*Node)(nil),                   // 16: opsguard.v1.Node
+	(*WatchNodeStatsRequest)(nil),  // 17: opsguard.v1.WatchNodeStatsRequest
+	(*NodeStatsUpdate)(nil),        // 18: opsguard.v1.NodeStatsUpdate
+	(*NodeStatsResponse)(nil),      // 19: opsguard.v1.NodeStatsResponse
+	(*ContainerStat)(nil),          // 20: opsguard.v1.ContainerStat
+	(*NodeProcessesRequest)(nil),   // 21: opsguard.v1.NodeProcessesRequest
+	(*NodeContainersRequest)(nil),  // 22: opsguard.v1.NodeContainersRequest
+	(*NodeContainersResponse)(nil), // 23: opsguard.v1.NodeContainersResponse
+	(*ContainerInfo)(nil),          // 24: opsguard.v1.ContainerInfo
+	(*ContainerActionRequest)(nil), // 25: opsguard.v1.ContainerActionRequest
+	(*ContainerActionResult)(nil),  // 26: opsguard.v1.ContainerActionResult
+	(*ProcessesResponse)(nil),      // 27: opsguard.v1.ProcessesResponse
+	(*ProcessInfo)(nil),            // 28: opsguard.v1.ProcessInfo
+	(*CheckPortRequest)(nil),       // 29: opsguard.v1.CheckPortRequest
+	(*PortCheckResult)(nil),        // 30: opsguard.v1.PortCheckResult
+	(*CheckHTTPRequest)(nil),       // 31: opsguard.v1.CheckHTTPRequest
+	(*HTTPCheckResult)(nil),        // 32: opsguard.v1.HTTPCheckResult
+	(*CheckFlowRequest)(nil),       // 33: opsguard.v1.CheckFlowRequest
+	(*FlowStep)(nil),               // 34: opsguard.v1.FlowStep
+	(*FlowCheckResult)(nil),        // 35: opsguard.v1.FlowCheckResult
+	(*FlowStepResult)(nil),         // 36: opsguard.v1.FlowStepResult
+	(*ListEventsRequest)(nil),      // 37: opsguard.v1.ListEventsRequest
+	(*ListEventsResponse)(nil),     // 38: opsguard.v1.ListEventsResponse
+	(*ListAuditRequest)(nil),       // 39: opsguard.v1.ListAuditRequest
+	(*ListAuditResponse)(nil),      // 40: opsguard.v1.ListAuditResponse
+	(*StreamLogsRequest)(nil),      // 41: opsguard.v1.StreamLogsRequest
+	(*LogLine)(nil),                // 42: opsguard.v1.LogLine
+	(*SubscribeRequest)(nil),       // 43: opsguard.v1.SubscribeRequest
+	(*MonitorEvent)(nil),           // 44: opsguard.v1.MonitorEvent
+	(*AuditEntry)(nil),             // 45: opsguard.v1.AuditEntry
+	(*TunnelFrame)(nil),            // 46: opsguard.v1.TunnelFrame
+	(*TunnelHeader)(nil),           // 47: opsguard.v1.TunnelHeader
+	nil,                            // 48: opsguard.v1.CheckHTTPRequest.HeadersEntry
+	nil,                            // 49: opsguard.v1.CheckFlowRequest.VarsEntry
+	nil,                            // 50: opsguard.v1.FlowStep.HeadersEntry
+	nil,                            // 51: opsguard.v1.FlowStep.ExtractEntry
+	(*timestamppb.Timestamp)(nil),  // 52: google.protobuf.Timestamp
 }
 var file_opsguard_proto_depIdxs = []int32{
-	15, // 0: opsguard.v1.ListNodesResponse.nodes:type_name -> opsguard.v1.Node
-	15, // 1: opsguard.v1.NodeStatsUpdate.nodes:type_name -> opsguard.v1.Node
-	19, // 2: opsguard.v1.NodeStatsResponse.containers:type_name -> opsguard.v1.ContainerStat
-	23, // 3: opsguard.v1.NodeContainersResponse.containers:type_name -> opsguard.v1.ContainerInfo
-	27, // 4: opsguard.v1.ProcessesResponse.processes:type_name -> opsguard.v1.ProcessInfo
-	47, // 5: opsguard.v1.CheckHTTPRequest.headers:type_name -> opsguard.v1.CheckHTTPRequest.HeadersEntry
-	33, // 6: opsguard.v1.CheckFlowRequest.steps:type_name -> opsguard.v1.FlowStep
-	48, // 7: opsguard.v1.CheckFlowRequest.vars:type_name -> opsguard.v1.CheckFlowRequest.VarsEntry
-	49, // 8: opsguard.v1.FlowStep.headers:type_name -> opsguard.v1.FlowStep.HeadersEntry
-	50, // 9: opsguard.v1.FlowStep.extract:type_name -> opsguard.v1.FlowStep.ExtractEntry
-	35, // 10: opsguard.v1.FlowCheckResult.steps:type_name -> opsguard.v1.FlowStepResult
-	51, // 11: opsguard.v1.MonitorEvent.ts:type_name -> google.protobuf.Timestamp
-	51, // 12: opsguard.v1.AuditEntry.ts:type_name -> google.protobuf.Timestamp
-	46, // 13: opsguard.v1.TunnelFrame.headers:type_name -> opsguard.v1.TunnelHeader
+	16, // 0: opsguard.v1.ListNodesResponse.nodes:type_name -> opsguard.v1.Node
+	16, // 1: opsguard.v1.NodeStatsUpdate.nodes:type_name -> opsguard.v1.Node
+	20, // 2: opsguard.v1.NodeStatsResponse.containers:type_name -> opsguard.v1.ContainerStat
+	24, // 3: opsguard.v1.NodeContainersResponse.containers:type_name -> opsguard.v1.ContainerInfo
+	28, // 4: opsguard.v1.ProcessesResponse.processes:type_name -> opsguard.v1.ProcessInfo
+	48, // 5: opsguard.v1.CheckHTTPRequest.headers:type_name -> opsguard.v1.CheckHTTPRequest.HeadersEntry
+	34, // 6: opsguard.v1.CheckFlowRequest.steps:type_name -> opsguard.v1.FlowStep
+	49, // 7: opsguard.v1.CheckFlowRequest.vars:type_name -> opsguard.v1.CheckFlowRequest.VarsEntry
+	50, // 8: opsguard.v1.FlowStep.headers:type_name -> opsguard.v1.FlowStep.HeadersEntry
+	51, // 9: opsguard.v1.FlowStep.extract:type_name -> opsguard.v1.FlowStep.ExtractEntry
+	36, // 10: opsguard.v1.FlowCheckResult.steps:type_name -> opsguard.v1.FlowStepResult
+	52, // 11: opsguard.v1.MonitorEvent.ts:type_name -> google.protobuf.Timestamp
+	52, // 12: opsguard.v1.AuditEntry.ts:type_name -> google.protobuf.Timestamp
+	47, // 13: opsguard.v1.TunnelFrame.headers:type_name -> opsguard.v1.TunnelHeader
 	0,  // 14: opsguard.v1.ManagementService.Ping:input_type -> opsguard.v1.Empty
 	0,  // 15: opsguard.v1.ManagementService.Self:input_type -> opsguard.v1.Empty
 	3,  // 16: opsguard.v1.ManagementService.ListServices:input_type -> opsguard.v1.ListServicesRequest
@@ -3780,49 +3850,51 @@ var file_opsguard_proto_depIdxs = []int32{
 	9,  // 20: opsguard.v1.ManagementService.Scale:input_type -> opsguard.v1.ScaleRequest
 	10, // 21: opsguard.v1.ManagementService.Restart:input_type -> opsguard.v1.RestartRequest
 	11, // 22: opsguard.v1.ManagementService.Remove:input_type -> opsguard.v1.RemoveRequest
-	12, // 23: opsguard.v1.ManagementService.GetOperation:input_type -> opsguard.v1.GetOperationRequest
-	0,  // 24: opsguard.v1.ManagementService.ListNodes:input_type -> opsguard.v1.Empty
-	0,  // 25: opsguard.v1.ManagementService.NodeStats:input_type -> opsguard.v1.Empty
-	16, // 26: opsguard.v1.ManagementService.WatchNodeStats:input_type -> opsguard.v1.WatchNodeStatsRequest
-	20, // 27: opsguard.v1.ManagementService.NodeProcesses:input_type -> opsguard.v1.NodeProcessesRequest
-	21, // 28: opsguard.v1.ManagementService.NodeContainers:input_type -> opsguard.v1.NodeContainersRequest
-	24, // 29: opsguard.v1.ManagementService.RestartContainer:input_type -> opsguard.v1.ContainerActionRequest
-	28, // 30: opsguard.v1.ManagementService.CheckPort:input_type -> opsguard.v1.CheckPortRequest
-	30, // 31: opsguard.v1.ManagementService.CheckHTTP:input_type -> opsguard.v1.CheckHTTPRequest
-	32, // 32: opsguard.v1.ManagementService.CheckFlow:input_type -> opsguard.v1.CheckFlowRequest
-	36, // 33: opsguard.v1.ManagementService.ListEvents:input_type -> opsguard.v1.ListEventsRequest
-	38, // 34: opsguard.v1.ManagementService.ListAudit:input_type -> opsguard.v1.ListAuditRequest
-	40, // 35: opsguard.v1.ManagementService.StreamLogs:input_type -> opsguard.v1.StreamLogsRequest
-	42, // 36: opsguard.v1.ManagementService.SubscribeEvents:input_type -> opsguard.v1.SubscribeRequest
-	42, // 37: opsguard.v1.ManagementService.SubscribeAudit:input_type -> opsguard.v1.SubscribeRequest
-	45, // 38: opsguard.v1.ManagementService.Tunnel:input_type -> opsguard.v1.TunnelFrame
-	1,  // 39: opsguard.v1.ManagementService.Ping:output_type -> opsguard.v1.Pong
-	2,  // 40: opsguard.v1.ManagementService.Self:output_type -> opsguard.v1.SelfInfo
-	4,  // 41: opsguard.v1.ManagementService.ListServices:output_type -> opsguard.v1.ListServicesResponse
-	6,  // 42: opsguard.v1.ManagementService.GetService:output_type -> opsguard.v1.ServiceDetail
-	13, // 43: opsguard.v1.ManagementService.Deploy:output_type -> opsguard.v1.Operation
-	13, // 44: opsguard.v1.ManagementService.Update:output_type -> opsguard.v1.Operation
-	13, // 45: opsguard.v1.ManagementService.Scale:output_type -> opsguard.v1.Operation
-	13, // 46: opsguard.v1.ManagementService.Restart:output_type -> opsguard.v1.Operation
-	13, // 47: opsguard.v1.ManagementService.Remove:output_type -> opsguard.v1.Operation
-	13, // 48: opsguard.v1.ManagementService.GetOperation:output_type -> opsguard.v1.Operation
-	14, // 49: opsguard.v1.ManagementService.ListNodes:output_type -> opsguard.v1.ListNodesResponse
-	18, // 50: opsguard.v1.ManagementService.NodeStats:output_type -> opsguard.v1.NodeStatsResponse
-	17, // 51: opsguard.v1.ManagementService.WatchNodeStats:output_type -> opsguard.v1.NodeStatsUpdate
-	26, // 52: opsguard.v1.ManagementService.NodeProcesses:output_type -> opsguard.v1.ProcessesResponse
-	22, // 53: opsguard.v1.ManagementService.NodeContainers:output_type -> opsguard.v1.NodeContainersResponse
-	25, // 54: opsguard.v1.ManagementService.RestartContainer:output_type -> opsguard.v1.ContainerActionResult
-	29, // 55: opsguard.v1.ManagementService.CheckPort:output_type -> opsguard.v1.PortCheckResult
-	31, // 56: opsguard.v1.ManagementService.CheckHTTP:output_type -> opsguard.v1.HTTPCheckResult
-	34, // 57: opsguard.v1.ManagementService.CheckFlow:output_type -> opsguard.v1.FlowCheckResult
-	37, // 58: opsguard.v1.ManagementService.ListEvents:output_type -> opsguard.v1.ListEventsResponse
-	39, // 59: opsguard.v1.ManagementService.ListAudit:output_type -> opsguard.v1.ListAuditResponse
-	41, // 60: opsguard.v1.ManagementService.StreamLogs:output_type -> opsguard.v1.LogLine
-	43, // 61: opsguard.v1.ManagementService.SubscribeEvents:output_type -> opsguard.v1.MonitorEvent
-	44, // 62: opsguard.v1.ManagementService.SubscribeAudit:output_type -> opsguard.v1.AuditEntry
-	45, // 63: opsguard.v1.ManagementService.Tunnel:output_type -> opsguard.v1.TunnelFrame
-	39, // [39:64] is the sub-list for method output_type
-	14, // [14:39] is the sub-list for method input_type
+	12, // 23: opsguard.v1.ManagementService.DistributeImage:input_type -> opsguard.v1.DistributeImageRequest
+	13, // 24: opsguard.v1.ManagementService.GetOperation:input_type -> opsguard.v1.GetOperationRequest
+	0,  // 25: opsguard.v1.ManagementService.ListNodes:input_type -> opsguard.v1.Empty
+	0,  // 26: opsguard.v1.ManagementService.NodeStats:input_type -> opsguard.v1.Empty
+	17, // 27: opsguard.v1.ManagementService.WatchNodeStats:input_type -> opsguard.v1.WatchNodeStatsRequest
+	21, // 28: opsguard.v1.ManagementService.NodeProcesses:input_type -> opsguard.v1.NodeProcessesRequest
+	22, // 29: opsguard.v1.ManagementService.NodeContainers:input_type -> opsguard.v1.NodeContainersRequest
+	25, // 30: opsguard.v1.ManagementService.RestartContainer:input_type -> opsguard.v1.ContainerActionRequest
+	29, // 31: opsguard.v1.ManagementService.CheckPort:input_type -> opsguard.v1.CheckPortRequest
+	31, // 32: opsguard.v1.ManagementService.CheckHTTP:input_type -> opsguard.v1.CheckHTTPRequest
+	33, // 33: opsguard.v1.ManagementService.CheckFlow:input_type -> opsguard.v1.CheckFlowRequest
+	37, // 34: opsguard.v1.ManagementService.ListEvents:input_type -> opsguard.v1.ListEventsRequest
+	39, // 35: opsguard.v1.ManagementService.ListAudit:input_type -> opsguard.v1.ListAuditRequest
+	41, // 36: opsguard.v1.ManagementService.StreamLogs:input_type -> opsguard.v1.StreamLogsRequest
+	43, // 37: opsguard.v1.ManagementService.SubscribeEvents:input_type -> opsguard.v1.SubscribeRequest
+	43, // 38: opsguard.v1.ManagementService.SubscribeAudit:input_type -> opsguard.v1.SubscribeRequest
+	46, // 39: opsguard.v1.ManagementService.Tunnel:input_type -> opsguard.v1.TunnelFrame
+	1,  // 40: opsguard.v1.ManagementService.Ping:output_type -> opsguard.v1.Pong
+	2,  // 41: opsguard.v1.ManagementService.Self:output_type -> opsguard.v1.SelfInfo
+	4,  // 42: opsguard.v1.ManagementService.ListServices:output_type -> opsguard.v1.ListServicesResponse
+	6,  // 43: opsguard.v1.ManagementService.GetService:output_type -> opsguard.v1.ServiceDetail
+	14, // 44: opsguard.v1.ManagementService.Deploy:output_type -> opsguard.v1.Operation
+	14, // 45: opsguard.v1.ManagementService.Update:output_type -> opsguard.v1.Operation
+	14, // 46: opsguard.v1.ManagementService.Scale:output_type -> opsguard.v1.Operation
+	14, // 47: opsguard.v1.ManagementService.Restart:output_type -> opsguard.v1.Operation
+	14, // 48: opsguard.v1.ManagementService.Remove:output_type -> opsguard.v1.Operation
+	14, // 49: opsguard.v1.ManagementService.DistributeImage:output_type -> opsguard.v1.Operation
+	14, // 50: opsguard.v1.ManagementService.GetOperation:output_type -> opsguard.v1.Operation
+	15, // 51: opsguard.v1.ManagementService.ListNodes:output_type -> opsguard.v1.ListNodesResponse
+	19, // 52: opsguard.v1.ManagementService.NodeStats:output_type -> opsguard.v1.NodeStatsResponse
+	18, // 53: opsguard.v1.ManagementService.WatchNodeStats:output_type -> opsguard.v1.NodeStatsUpdate
+	27, // 54: opsguard.v1.ManagementService.NodeProcesses:output_type -> opsguard.v1.ProcessesResponse
+	23, // 55: opsguard.v1.ManagementService.NodeContainers:output_type -> opsguard.v1.NodeContainersResponse
+	26, // 56: opsguard.v1.ManagementService.RestartContainer:output_type -> opsguard.v1.ContainerActionResult
+	30, // 57: opsguard.v1.ManagementService.CheckPort:output_type -> opsguard.v1.PortCheckResult
+	32, // 58: opsguard.v1.ManagementService.CheckHTTP:output_type -> opsguard.v1.HTTPCheckResult
+	35, // 59: opsguard.v1.ManagementService.CheckFlow:output_type -> opsguard.v1.FlowCheckResult
+	38, // 60: opsguard.v1.ManagementService.ListEvents:output_type -> opsguard.v1.ListEventsResponse
+	40, // 61: opsguard.v1.ManagementService.ListAudit:output_type -> opsguard.v1.ListAuditResponse
+	42, // 62: opsguard.v1.ManagementService.StreamLogs:output_type -> opsguard.v1.LogLine
+	44, // 63: opsguard.v1.ManagementService.SubscribeEvents:output_type -> opsguard.v1.MonitorEvent
+	45, // 64: opsguard.v1.ManagementService.SubscribeAudit:output_type -> opsguard.v1.AuditEntry
+	46, // 65: opsguard.v1.ManagementService.Tunnel:output_type -> opsguard.v1.TunnelFrame
+	40, // [40:66] is the sub-list for method output_type
+	14, // [14:40] is the sub-list for method input_type
 	14, // [14:14] is the sub-list for extension type_name
 	14, // [14:14] is the sub-list for extension extendee
 	0,  // [0:14] is the sub-list for field type_name
@@ -3839,7 +3911,7 @@ func file_opsguard_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_opsguard_proto_rawDesc), len(file_opsguard_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   51,
+			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

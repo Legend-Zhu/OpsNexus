@@ -53,6 +53,7 @@ func (a *API) Routes() map[string]http.HandlerFunc {
 		"GET /api/v1/local/containers":          a.containers,
 		"POST /api/v1/local/containers/health":  a.containersHealth,
 		"POST /api/v1/local/containers/restart": a.restartContainer,
+		"POST /api/v1/local/images/pull":        a.pullImage,
 		"POST /api/v1/local/exec":               a.exec,
 		"POST /api/v1/local/host":               a.host,
 		"GET /api/v1/local/logs":                a.logs,

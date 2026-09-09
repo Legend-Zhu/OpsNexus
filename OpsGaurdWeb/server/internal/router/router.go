@@ -119,6 +119,7 @@ func New(h *api.Handlers) *gin.Engine {
 		clusters.DELETE("/:name/workloads/:service", h.RemoveWorkload)
 		clusters.POST("/:name/workloads/:service/scale", h.ScaleWorkload)
 		clusters.POST("/:name/workloads/:service/restart", h.RestartWorkload)
+		clusters.POST("/:name/workloads/:service/distribute", h.DistributeWorkloadImage)
 		clusters.GET("/:name/workloads/:service/logs", h.StreamWorkloadLogs)
 		clusters.GET("/:name/workloads/ops/:id", h.GetWorkloadOperation)
 

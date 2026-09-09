@@ -21,7 +21,10 @@ type addClusterRequest struct {
 	// WorkerURL Worker gRPC 管理端点（默认 :9080）。
 	WorkerURL string `json:"worker_url" binding:"required"`
 	// WorkerHTTPURL Worker HTTP 端点（默认 :8080，/mcp 与 /healthz 所在端口）。
-	WorkerHTTPURL string                 `json:"worker_http_url"`
+	WorkerHTTPURL string `json:"worker_http_url"`
+	// RelayAddr 集群镜像中继端点（host:port，同节点 daemon.json 的
+	// insecure-registries），tag 滚动更新换算镜像引用用。
+	RelayAddr     string                 `json:"relay_addr"`
 	ProjectID     string                 `json:"project_id"`
 	MCPURL        string                 `json:"mcp_url"`
 	Token         string                 `json:"token"`
@@ -83,11 +86,12 @@ func (h *Handlers) AddCluster(c *gin.Context) {
 		return
 	}
 	item, err := h.clusters.Add(c.Request.Context(), &store.Cluster{
-		Name:          req.Name,
-		ProjectID:     req.ProjectID,
-		WorkerURL:     req.WorkerURL,
-		WorkerHTTPURL: req.WorkerHTTPURL,
-		MCPURL:        req.MCPURL,
+		Name:           req.Name,
+		ProjectID:      req.ProjectID,
+		WorkerURL:      req.WorkerURL,
+		WorkerHTTPURL:  req.WorkerHTTPURL,
+		RelayAddr:      req.RelayAddr,
+		MCPURL:         req.MCPURL,
 		Token:          req.Token,
 		Desc:           req.Desc,
 		Inventory:      req.Inventory,
@@ -122,6 +126,7 @@ func (h *Handlers) UpdateCluster(c *gin.Context) {
 		ProjectID:      req.ProjectID,
 		WorkerURL:      req.WorkerURL,
 		WorkerHTTPURL:  req.WorkerHTTPURL,
+		RelayAddr:      req.RelayAddr,
 		MCPURL:         req.MCPURL,
 		Token:          req.Token,
 		Desc:           req.Desc,

@@ -184,11 +184,12 @@
               <span v-else class="og-dim">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="250" fixed="right">
+          <el-table-column label="操作" width="300" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDetailByName(row.name)">详情</el-button>
               <el-button link type="primary" @click="openEditService(row)">编辑</el-button>
               <el-button v-if="!isGlobalWorkload(row.name)" link type="primary" @click="swarmAction(row.name, openScale)">缩放</el-button>
+              <el-button link type="primary" @click="swarmAction(row.name, openDistribute)">分发</el-button>
               <el-button link type="warning" @click="swarmAction(row.name, restart)">重启</el-button>
               <el-button link type="danger" @click="swarmAction(row.name, remove)">移除</el-button>
             </template>
@@ -490,6 +491,29 @@
       <template #footer>
         <el-button @click="scaleVisible = false">取消</el-button>
         <el-button type="primary" :loading="scaling" @click="scale">应用</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 分发镜像对话框（tag 滚动更新第一阶段：先分发、后编辑服务切换） -->
+    <el-dialog v-model="distributeVisible" title="分发镜像" width="440px">
+      <el-form label-width="90px">
+        <el-form-item label="服务">
+          <el-tag>{{ current?.name }}</el-tag>
+        </el-form-item>
+        <el-form-item label="目标 tag" required>
+          <el-input v-model="distributeTag" placeholder="如 1.2.8" />
+          <div class="form-tip">
+            从服务当前镜像引用换算（仅替换 tag 段；引用不带仓库前缀时自动补集群中继地址）：<span class="mono">{{ distributeRefPreview || '（当前无镜像引用）' }}</span>
+          </div>
+        </el-form-item>
+        <el-form-item label="分发范围">
+          <el-switch v-model="distributeAllNodes" active-text="全部节点" inactive-text="副本节点" />
+          <div class="form-tip">默认只分发到当前运行副本的节点（滚动切换落地处）；global 服务 / worker 自更新选全部节点</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="distributeVisible = false">取消</el-button>
+        <el-button type="primary" :loading="distributing" @click="distribute">开始分发</el-button>
       </template>
     </el-dialog>
 
@@ -1449,6 +1473,54 @@ async function restart(row: Workload) {
   pollOperation(op)
 }
 
+// ---- 分发镜像（tag 滚动更新第一阶段：先把新 tag 预拉到节点，再走「编辑」换 image） ----
+const distributeVisible = ref(false)
+const distributing = ref(false)
+const distributeTag = ref('')
+const distributeAllNodes = ref(false)
+
+/** 取镜像引用的 repo（去掉 tag 段，host:port 不参与）与当前 tag */
+function splitImageTag(image: string): { repo: string; tag: string } {
+  const i = image.lastIndexOf('/')
+  const j = image.lastIndexOf(':')
+  return j > i ? { repo: image.slice(0, j), tag: image.slice(j + 1) } : { repo: image, tag: '' }
+}
+
+const distributeRefPreview = computed(() => {
+  const image = current.value?.image ?? ''
+  if (!image || !distributeTag.value.trim()) return ''
+  return `${splitImageTag(image).repo}:${distributeTag.value.trim()}`
+})
+
+function openDistribute(row: Workload) {
+  current.value = row
+  distributeTag.value = splitImageTag(row.image ?? '').tag
+  distributeAllNodes.value = isGlobalWorkload(row.name)
+  distributeVisible.value = true
+}
+
+async function distribute() {
+  if (!current.value) return
+  const tag = distributeTag.value.trim()
+  if (!tag) {
+    ElMessage.warning('请填写目标 tag')
+    return
+  }
+  distributing.value = true
+  try {
+    const op = await workloadApi.distribute(clusterName.value, current.value.name, {
+      tag,
+      all_nodes: distributeAllNodes.value,
+    })
+    distributeVisible.value = false
+    ElNotification.success({ title: '分发已提交', message: `操作 ${op.id}` })
+    // 分发是大镜像过隧道，耗时远超普通编排操作，放宽轮询预算到 ~7 分钟
+    pollOperation(op, 280)
+  } finally {
+    distributing.value = false
+  }
+}
+
 async function remove(row: Workload) {
   await ElMessageBox.confirm(`确定移除服务「${row.name}」？此操作不可恢复。`, '移除服务', { type: 'error' })
   const op = await workloadApi.remove(clusterName.value, row.name)
@@ -1472,8 +1544,8 @@ async function restartStandalone(row: InventoryView) {
 // ---- 操作轮询 ----
 const TERMINAL = new Set(['healthy', 'done', 'failed', 'partial', 'canceled'])
 
-async function pollOperation(op: Operation) {
-  for (let i = 0; i < 60; i++) {
+async function pollOperation(op: Operation, maxTries = 60) {
+  for (let i = 0; i < maxTries; i++) {
     await new Promise((r) => setTimeout(r, 1500))
     try {
       const cur = await workloadApi.operation(clusterName.value, op.id)

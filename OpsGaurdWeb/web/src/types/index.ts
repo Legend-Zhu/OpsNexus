@@ -9,6 +9,8 @@ export interface ClusterSummary {
   worker_url: string
   /** Worker HTTP 端点（默认 :8080，/mcp 与 /healthz 同端口），与 gRPC 管理端口（默认 :9080）分离 */
   worker_http_url?: string
+  /** 集群镜像中继端点（host:port，同节点 daemon.json 的 insecure-registries），镜像 tag 滚动更新换算引用用 */
+  relay_addr?: string
   mcp_url?: string
   desc?: string
   status: 'online' | 'offline' | 'unknown'
@@ -44,6 +46,8 @@ export interface AddClusterPayload {
   worker_url: string
   /** Worker HTTP 端点（默认 :8080）；MCP 端点由后端推导为 {worker_http_url}/mcp，仅独立部署网关时经 mcp_url 显式覆盖 */
   worker_http_url?: string
+  /** 集群镜像中继端点（host:port，同节点 daemon.json 的 insecure-registries） */
+  relay_addr?: string
   mcp_url?: string
   token?: string
   desc?: string

@@ -45,6 +45,7 @@ const (
 	ManagementService_Scale_FullMethodName            = "/opsguard.v1.ManagementService/Scale"
 	ManagementService_Restart_FullMethodName          = "/opsguard.v1.ManagementService/Restart"
 	ManagementService_Remove_FullMethodName           = "/opsguard.v1.ManagementService/Remove"
+	ManagementService_DistributeImage_FullMethodName  = "/opsguard.v1.ManagementService/DistributeImage"
 	ManagementService_GetOperation_FullMethodName     = "/opsguard.v1.ManagementService/GetOperation"
 	ManagementService_ListNodes_FullMethodName        = "/opsguard.v1.ManagementService/ListNodes"
 	ManagementService_NodeStats_FullMethodName        = "/opsguard.v1.ManagementService/NodeStats"
@@ -85,6 +86,15 @@ type ManagementServiceClient interface {
 	Scale(ctx context.Context, in *ScaleRequest, opts ...grpc.CallOption) (*Operation, error)
 	Restart(ctx context.Context, in *RestartRequest, opts ...grpc.CallOption) (*Operation, error)
 	Remove(ctx context.Context, in *RemoveRequest, opts ...grpc.CallOption) (*Operation, error)
+	// DistributeImage pre-pulls an image onto the cluster nodes BEFORE a tag
+	// cutover, so the later service update starts tasks from the local image
+	// store without every node crossing the registry tunnel at roll time (and
+	// so the opsguard_worker service — the relay itself — can be rolled without
+	// pulling through a task that is being replaced). Default targeting is the
+	// nodes that currently run the named service's tasks; all_nodes widens it
+	// to every ready swarm node. Long-running: returns an Operation to poll
+	// (GetOperation) whose steps record the per-node pull outcome.
+	DistributeImage(ctx context.Context, in *DistributeImageRequest, opts ...grpc.CallOption) (*Operation, error)
 	GetOperation(ctx context.Context, in *GetOperationRequest, opts ...grpc.CallOption) (*Operation, error)
 	// ---- node / host inspection ----
 	ListNodes(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*ListNodesResponse, error)
@@ -220,6 +230,16 @@ func (c *managementServiceClient) Remove(ctx context.Context, in *RemoveRequest,
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Operation)
 	err := c.cc.Invoke(ctx, ManagementService_Remove_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *managementServiceClient) DistributeImage(ctx context.Context, in *DistributeImageRequest, opts ...grpc.CallOption) (*Operation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Operation)
+	err := c.cc.Invoke(ctx, ManagementService_DistributeImage_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -435,6 +455,15 @@ type ManagementServiceServer interface {
 	Scale(context.Context, *ScaleRequest) (*Operation, error)
 	Restart(context.Context, *RestartRequest) (*Operation, error)
 	Remove(context.Context, *RemoveRequest) (*Operation, error)
+	// DistributeImage pre-pulls an image onto the cluster nodes BEFORE a tag
+	// cutover, so the later service update starts tasks from the local image
+	// store without every node crossing the registry tunnel at roll time (and
+	// so the opsguard_worker service — the relay itself — can be rolled without
+	// pulling through a task that is being replaced). Default targeting is the
+	// nodes that currently run the named service's tasks; all_nodes widens it
+	// to every ready swarm node. Long-running: returns an Operation to poll
+	// (GetOperation) whose steps record the per-node pull outcome.
+	DistributeImage(context.Context, *DistributeImageRequest) (*Operation, error)
 	GetOperation(context.Context, *GetOperationRequest) (*Operation, error)
 	// ---- node / host inspection ----
 	ListNodes(context.Context, *Empty) (*ListNodesResponse, error)
@@ -512,6 +541,9 @@ func (UnimplementedManagementServiceServer) Restart(context.Context, *RestartReq
 }
 func (UnimplementedManagementServiceServer) Remove(context.Context, *RemoveRequest) (*Operation, error) {
 	return nil, status.Error(codes.Unimplemented, "method Remove not implemented")
+}
+func (UnimplementedManagementServiceServer) DistributeImage(context.Context, *DistributeImageRequest) (*Operation, error) {
+	return nil, status.Error(codes.Unimplemented, "method DistributeImage not implemented")
 }
 func (UnimplementedManagementServiceServer) GetOperation(context.Context, *GetOperationRequest) (*Operation, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetOperation not implemented")
@@ -740,6 +772,24 @@ func _ManagementService_Remove_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ManagementServiceServer).Remove(ctx, req.(*RemoveRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ManagementService_DistributeImage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DistributeImageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ManagementServiceServer).DistributeImage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ManagementService_DistributeImage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ManagementServiceServer).DistributeImage(ctx, req.(*DistributeImageRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1027,6 +1077,10 @@ var ManagementService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Remove",
 			Handler:    _ManagementService_Remove_Handler,
+		},
+		{
+			MethodName: "DistributeImage",
+			Handler:    _ManagementService_DistributeImage_Handler,
 		},
 		{
 			MethodName: "GetOperation",

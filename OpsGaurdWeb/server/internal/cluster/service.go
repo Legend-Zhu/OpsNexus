@@ -303,11 +303,12 @@ func (s *Service) Add(ctx context.Context, in *store.Cluster) (*store.Cluster, e
 	}
 
 	c := &store.Cluster{
-		Name:          name,
-		ProjectID:     in.ProjectID,
-		WorkerURL:     in.WorkerURL,
-		WorkerHTTPURL: httpURL,
-		MCPURL:        mcpURL,
+		Name:           name,
+		ProjectID:      in.ProjectID,
+		WorkerURL:      in.WorkerURL,
+		WorkerHTTPURL:  httpURL,
+		RelayAddr:      strings.TrimSpace(in.RelayAddr),
+		MCPURL:         mcpURL,
 		Token:          in.Token,
 		Desc:           in.Desc,
 		Inventory:      in.Inventory,
@@ -352,6 +353,10 @@ func (s *Service) Update(ctx context.Context, in *store.Cluster) (*store.Cluster
 	}
 	if in.MCPURL != "" {
 		existing.MCPURL = in.MCPURL
+	}
+	// RelayAddr 镜像中继端点：非空赋值（清除场景罕见，走重新接入或直接改库）。
+	if ra := strings.TrimSpace(in.RelayAddr); ra != "" {
+		existing.RelayAddr = ra
 	}
 	if in.Token != "" {
 		existing.Token = in.Token

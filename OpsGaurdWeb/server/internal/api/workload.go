@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/cluster"
+	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/store"
 	"gitee.com/legeosoft_legendzhu/OpsGaurd/OpsGaurdWeb/server/internal/workerproxy"
 )
 
@@ -199,6 +202,106 @@ func (h *Handlers) GetWorkloadOperation(c *gin.Context) {
 		return
 	}
 	ok(c, http.StatusOK, op)
+}
+
+// --- 镜像分发（tag 滚动更新第一阶段：先分发、后切换） ---
+
+// distributeImageRequest 镜像预分发请求体。image 与 tag 二选一：
+// tag 由服务当前镜像引用换算（替换 tag 段；引用不带 registry host 时补集群
+// relay_addr 前缀）；image 直接下发完整引用。
+type distributeImageRequest struct {
+	Image string `json:"image"`
+	Tag   string `json:"tag"`
+	// AllNodes true = 分发到全部就绪节点（global 服务/worker 自更新用）；
+	// 默认只分发到当前运行该服务任务的节点。
+	AllNodes bool `json:"all_nodes"`
+}
+
+// DistributeWorkloadImage godoc: POST /api/v1/clusters/:name/workloads/:service/distribute
+// 预分发镜像：把目标 tag 的镜像预拉到滚动切换将落地的节点（worker 侧经隧道
+// 逐节点 docker pull，中继 blob 缓存保证只过一次隧道）。分发完成后服务切换
+// 从本地镜像起任务，与隧道状态解耦。返回异步操作（轮询 ops/:id）。
+func (h *Handlers) DistributeWorkloadImage(c *gin.Context) {
+	cli, got := h.workerClient(c)
+	if !got {
+		return
+	}
+	var req distributeImageRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, http.StatusBadRequest, "invalid request: "+err.Error())
+		return
+	}
+	name := c.Param("service")
+	ref := req.Image
+	if ref == "" {
+		if req.Tag == "" {
+			fail(c, http.StatusBadRequest, "image or tag is required")
+			return
+		}
+		detail, err := cli.GetWorkload(c.Request.Context(), name)
+		if err != nil {
+			proxyErr(c, "get workload", err)
+			return
+		}
+		relay := ""
+		if cl, err := h.clusters.GetStatic(c.Param("name")); err == nil && cl != nil {
+			relay = relayAddrOf(cl)
+		}
+		ref, err = imageWithTag(detail.Image, req.Tag, relay)
+		if err != nil {
+			fail(c, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	op, err := cli.DistributeImage(c.Request.Context(), ref, name, req.AllNodes)
+	if err != nil {
+		proxyErr(c, "distribute image", err)
+		return
+	}
+	ok(c, http.StatusAccepted, op)
+}
+
+// relayAddrOf 返回集群的镜像中继端点：显式 relay_addr 优先；留空时回退为
+// WorkerHTTPURL 的 host:port——中继 /v2 挂在 manager 角色 Worker 的 HTTP
+// 端口上，当前所有部署形态下中继点就是它。两者都空返回空串（调用方报错）。
+func relayAddrOf(c *store.Cluster) string {
+	if c == nil {
+		return ""
+	}
+	if c.RelayAddr != "" {
+		return c.RelayAddr
+	}
+	return hostPortOf(c.WorkerHTTPURL)
+}
+
+// hostPortOf 从 http(s)://host:port 形式的 URL 取 host:port；解析失败返回空串。
+func hostPortOf(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Host
+}
+
+// imageWithTag 把镜像引用的 tag 段替换为 newTag：以最后一个 '/' 为界，
+// host:port 不参与换算；引用不带 registry host 时补 relay 前缀（relay 为空
+// 报错——裸名会拉到 Docker Hub）。无 tag 段则追加。
+func imageWithTag(image, newTag, relay string) (string, error) {
+	if image == "" {
+		return "", fmt.Errorf("service has no current image; pass an explicit image reference")
+	}
+	repo := image
+	hasHost := strings.Contains(image, "/")
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		repo = image[:i]
+	}
+	if !hasHost {
+		if relay == "" {
+			return "", fmt.Errorf("image %q has no registry prefix; configure the cluster relay address (relay_addr) or pass an explicit image", image)
+		}
+		repo = strings.TrimRight(relay, "/") + "/" + repo
+	}
+	return repo + ":" + newTag, nil
 }
 
 // StreamWorkloadLogs godoc: GET /api/v1/clusters/:name/workloads/:service/logs

@@ -87,6 +87,12 @@
           <el-input v-model="form.worker_http_url" placeholder="http://&lt;管理节点IP&gt;:8080" />
           <div class="form-tip">Worker 的 HTTP 端口（默认 8080，可自定义，与 gRPC 是两个独立端口）：MCP 端点自动取 {HTTP 地址}/mcp，接入时校验 /healthz</div>
         </el-form-item>
+        <el-form-item label="镜像中继">
+          <el-input v-model="form.relay_addr" placeholder="&lt;中继节点IP&gt;:6060（可选）" />
+          <div class="form-tip">
+            集群镜像中继端点：即 manager 角色 Worker 节点的 HTTP 端口（host:port，不带 http://），须与各节点 daemon.json 的 insecure-registries 完全一致。<b>留空则自动取上方「HTTP 地址」的 host:port</b>（当前部署形态下两者相同）。工作负载「分发镜像 / 换 tag」时由此把 tag 拼成完整镜像引用
+          </div>
+        </el-form-item>
         <el-form-item label="Token">
           <el-input v-model="form.token" type="password" show-password :placeholder="editing && !editingHasToken ? '尚未配置（Worker 未开启鉴权）' : editing ? '已配置，留空不修改' : 'Worker Bearer token（可选）'" />
           <div v-if="editing" class="form-tip">
@@ -254,6 +260,7 @@ const form = reactive<AddClusterPayload>({
   project_id: '',
   worker_url: '',
   worker_http_url: '',
+  relay_addr: '',
   token: '',
   desc: '',
 })
@@ -332,7 +339,7 @@ async function fetchProjects() {
 function openDialog() {
   editing.value = false
   lastAutoHttp.value = ''
-  Object.assign(form, { name: '', project_id: '', worker_url: '', worker_http_url: '', token: '', desc: '' })
+  Object.assign(form, { name: '', project_id: '', worker_url: '', worker_http_url: '', relay_addr: '', token: '', desc: '' })
   dialogVisible.value = true
 }
 
@@ -347,6 +354,7 @@ function openEdit(row: ClusterSummary) {
     project_id: row.project_id ?? '',
     worker_url: row.worker_url,
     worker_http_url: httpURL,
+    relay_addr: row.relay_addr ?? '',
     token: '',
     desc: row.desc ?? '',
   })
@@ -366,7 +374,7 @@ async function submitCluster() {
     }
     dialogVisible.value = false
     lastAutoHttp.value = ''
-    Object.assign(form, { name: '', project_id: '', worker_url: '', worker_http_url: '', token: '', desc: '' })
+    Object.assign(form, { name: '', project_id: '', worker_url: '', worker_http_url: '', relay_addr: '', token: '', desc: '' })
     await fetchClusters()
   } catch {
     // 错误提示已由 http.ts 统一处理（探测失败 502 等）

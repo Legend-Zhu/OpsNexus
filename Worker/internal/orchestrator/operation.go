@@ -18,6 +18,9 @@ const (
 	OpRestart  OperationType = "restart"
 	OpRollback OperationType = "rollback"
 	OpRemove   OperationType = "remove"
+	// OpDistribute tracks an image pre-pull fan-out (tag rolling update's
+	// first phase): done/partial/failed summarize the per-node pull outcomes.
+	OpDistribute OperationType = "distribute"
 )
 
 // OperationStatus is the high-level outcome of a lifecycle action.

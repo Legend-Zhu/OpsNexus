@@ -288,6 +288,21 @@ func (s *Server) Remove(ctx context.Context, req *pb.RemoveRequest) (*pb.Operati
 	return opSnap(op), nil
 }
 
+func (s *Server) DistributeImage(ctx context.Context, req *pb.DistributeImageRequest) (*pb.Operation, error) {
+	if lc, fwd, err := s.leaderClient(ctx); fwd {
+		if err != nil {
+			return nil, err
+		}
+		op, ferr := lc.DistributeImage(s.forwardCtx(ctx), req)
+		return op, wrapLeaderErr(ferr)
+	}
+	op, err := s.orch.DistributeImage(ctx, req.GetImage(), req.GetService(), req.GetAllNodes())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	return opSnap(op), nil
+}
+
 func (s *Server) GetOperation(ctx context.Context, req *pb.GetOperationRequest) (*pb.Operation, error) {
 	op, ok := s.orch.GetOperation(req.GetId())
 	if !ok {

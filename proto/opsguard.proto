@@ -41,6 +41,15 @@ service ManagementService {
   rpc Scale(ScaleRequest) returns (Operation);
   rpc Restart(RestartRequest) returns (Operation);
   rpc Remove(RemoveRequest) returns (Operation);
+  // DistributeImage pre-pulls an image onto the cluster nodes BEFORE a tag
+  // cutover, so the later service update starts tasks from the local image
+  // store without every node crossing the registry tunnel at roll time (and
+  // so the opsguard_worker service — the relay itself — can be rolled without
+  // pulling through a task that is being replaced). Default targeting is the
+  // nodes that currently run the named service's tasks; all_nodes widens it
+  // to every ready swarm node. Long-running: returns an Operation to poll
+  // (GetOperation) whose steps record the per-node pull outcome.
+  rpc DistributeImage(DistributeImageRequest) returns (Operation);
   rpc GetOperation(GetOperationRequest) returns (Operation);
 
   // ---- node / host inspection ----
@@ -164,6 +173,16 @@ message RestartRequest {
 
 message RemoveRequest {
   string name = 1;
+}
+
+// DistributeImageRequest pre-pulls `image` on the target nodes. Targeting
+// defaults to the nodes currently running `service`'s tasks (the nodes a
+// rolling cutover will land on); all_nodes=true widens to every ready node.
+// image must be the full pullable reference (e.g. <relay>:<port>/<repo>:<tag>).
+message DistributeImageRequest {
+  string image = 1;
+  string service = 2;
+  bool all_nodes = 3;
 }
 
 message GetOperationRequest {

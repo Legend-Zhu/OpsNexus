@@ -29,6 +29,9 @@ const (
 	ActionRemove   Action = "remove"
 	ActionExec     Action = "exec_in_container"
 	ActionHostExec Action = "exec_host_command"
+	// ActionImageDistribute audits an image pre-pull fan-out (DistributeImage);
+	// Service carries the target service (or the image when all_nodes).
+	ActionImageDistribute Action = "image_distribute"
 )
 
 // Entry is a single audit record.

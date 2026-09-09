@@ -23,6 +23,10 @@ type NodeClient struct {
 	base  string
 	hc    *http.Client
 	token string // bearer token sent on every request when the node worker enforces auth
+	// hcPull has no client-side timeout: image pulls legitimately run for
+	// minutes (large layers over the registry tunnel), so they are bounded by
+	// the request context instead.
+	hcPull *http.Client
 }
 
 // NewNodeClient builds a client for a node worker at the given address
@@ -43,9 +47,10 @@ func NewNodeClient(addr, token string, port ...string) *NodeClient {
 		base = "http://" + base
 	}
 	return &NodeClient{
-		base:  base,
-		hc:    &http.Client{Timeout: 15 * time.Second},
-		token: token,
+		base:   base,
+		hc:     &http.Client{Timeout: 15 * time.Second},
+		hcPull: &http.Client{},
+		token:  token,
 	}
 }
 
@@ -278,6 +283,29 @@ func (n *NodeClient) RestartContainer(ctx context.Context, name string) error {
 	return nil
 }
 
+// PullImageResp mirrors nodeagent.imagePullResp (POST
+// /api/v1/local/images/pull).
+type PullImageResp struct {
+	Node    string `json:"node"`
+	Image   string `json:"image"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message,omitempty"`
+}
+
+// PullImage pre-pulls an image on the node (docker pull through the node's
+// local /v2 relay entry). Uses the unbounded client: the pull itself runs for
+// minutes on first distribution; the caller bounds it via ctx.
+func (n *NodeClient) PullImage(ctx context.Context, image string) (PullImageResp, error) {
+	var out PullImageResp
+	if err := n.postJSONPull(ctx, "/api/v1/local/images/pull", map[string]string{"image": image}, &out); err != nil {
+		return PullImageResp{}, err
+	}
+	if !out.OK {
+		return PullImageResp{}, fmt.Errorf("pull image %q: %s", image, out.Message)
+	}
+	return out, nil
+}
+
 // CheckPort runs an ad-hoc TCP probe from the node worker.
 func (n *NodeClient) CheckPort(ctx context.Context, host, port, timeout string) (PortCheckResult, error) {
 	q := url.Values{"host": {host}, "port": {port}}
@@ -421,6 +449,30 @@ func errBody(data []byte) string {
 		return m["error"]
 	}
 	return string(data)
+}
+
+// postJSONPull is postJSON over the unbounded client (image pulls).
+func (n *NodeClient) postJSONPull(ctx context.Context, path string, body any, out any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.base+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	n.withAuth(req)
+	resp, err := n.hcPull.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("node api %s: %s", path, errBody(data))
+	}
+	return json.Unmarshal(data, out)
 }
 
 func hasPort(addr string) bool {

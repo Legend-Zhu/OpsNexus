@@ -125,6 +125,9 @@ export const workloadApi = {
     post<Operation>(`/v1/clusters/${cluster}/workloads/${service}/scale`, { replicas }),
   restart: (cluster: string, service: string) =>
     post<Operation>(`/v1/clusters/${cluster}/workloads/${service}/restart`),
+  /** 镜像预分发（tag 滚动更新第一阶段）：image 与 tag 二选一，all_nodes 分发到全部就绪节点 */
+  distribute: (cluster: string, service: string, body: { image?: string; tag?: string; all_nodes?: boolean }) =>
+    post<Operation>(`/v1/clusters/${cluster}/workloads/${service}/distribute`, body),
   remove: (cluster: string, service: string) =>
     del<Operation>(`/v1/clusters/${cluster}/workloads/${service}`),
   operation: (cluster: string, id: string) =>

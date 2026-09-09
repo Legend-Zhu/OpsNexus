@@ -29,7 +29,12 @@ type Cluster struct {
 	// WorkerHTTPURL Worker 的 HTTP 端点（默认 http://<管理节点IP>:8080），
 	// /mcp 与 /healthz 的基地址；与 gRPC 管理端口（WorkerURL，默认 9080）是
 	// 两个独立端口。空 = 旧记录（MCP 地址沿用 mcp_url 原值）。
-	WorkerHTTPURL string        `json:"worker_http_url,omitempty"`
+	WorkerHTTPURL string `json:"worker_http_url,omitempty"`
+	// RelayAddr 集群镜像中继端点（host:port，与各节点 daemon.json 的
+	// insecure-registries 一致，如 10.60.171.232:6060）。镜像 tag 滚动更新
+	// 只配 tag 时由此拼出可拉引用 <relay>/<repo>:<tag>；空 = 未配置（此时
+	// 分发要求调用方给出完整 image 引用，或服务镜像自带 registry 前缀）。
+	RelayAddr     string        `json:"relay_addr,omitempty"`
 	MCPURL        string        `json:"mcp_url,omitempty"`
 	Token         string        `json:"token,omitempty"` // 落盘持久化；对外响应经 Public() 抹除
 	Desc          string        `json:"desc,omitempty"`

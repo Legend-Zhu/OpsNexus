@@ -115,6 +115,20 @@ func (c *Client) Remove(ctx context.Context, name string) (Operation, error) {
 	return opFromPB(op), nil
 }
 
+// DistributeImage 预分发镜像：把 image（完整引用，如 <中继>:<端口>/<repo>:<tag>）
+// 预拉到目标节点——默认为当前运行 service 任务的节点，allNodes=true 时为全部
+// 就绪节点。tag 滚动更新的第一阶段：分发完成后，后续 --image 切换从本地镜像
+// 起任务，不再依赖镜像隧道。返回异步操作（轮询 Operation）。
+func (c *Client) DistributeImage(ctx context.Context, image, service string, allNodes bool) (Operation, error) {
+	cctx, cancel := c.callCtx(ctx)
+	defer cancel()
+	op, err := c.stub.DistributeImage(cctx, &pb.DistributeImageRequest{Image: image, Service: service, AllNodes: allNodes})
+	if err != nil {
+		return Operation{}, c.wrapErr(err)
+	}
+	return opFromPB(op), nil
+}
+
 // Operation 查询操作状态。
 func (c *Client) Operation(ctx context.Context, id string) (Operation, error) {
 	cctx, cancel := c.callCtx(ctx)
