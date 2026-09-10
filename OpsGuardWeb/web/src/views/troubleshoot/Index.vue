@@ -33,12 +33,7 @@
         style="width: 300px"
         :disabled="running || !!alertId"
       >
-        <el-option
-          v-for="cl in clusters"
-          :key="cl.name"
-          :label="cl.desc ? `${cl.name}（${cl.desc}）` : cl.name"
-          :value="cl.name"
-        />
+        <el-option v-for="cl in clusters" :key="cl.name" :label="cl.name" :value="cl.name" />
       </el-select>
       <el-select
         v-model="alertId"
@@ -46,15 +41,26 @@
         filterable
         clearable
         style="width: 380px"
+        popper-class="ts-alert-dropdown"
         :disabled="running"
         @change="onAlertChange"
       >
         <el-option
-          v-for="a in alerts"
+          v-for="a in filteredAlerts"
           :key="a.id"
-          :label="`[${a.cluster}/${a.service || '-'}] ${a.title} (${a.status})`"
+          :label="`[${a.cluster}/${a.service || '-'}] ${a.title}`"
           :value="a.id"
-        />
+        >
+          <div class="alert-opt">
+            <div class="alert-opt-title" :title="a.title">{{ a.title }}</div>
+            <div class="alert-opt-meta">
+              <el-tag size="small" :type="statusTag(a.status)">{{ statusText(a.status) }}</el-tag>
+              <span class="mono">{{ a.cluster }}/{{ a.service || '-' }}</span>
+              <span v-if="a.count > 1">触发 {{ a.count }} 次</span>
+              <span>{{ fmtAgo(a.last_ts) }}</span>
+            </div>
+          </div>
+        </el-option>
       </el-select>
       <el-switch v-model="useMCP" active-text="MCP 采证" :disabled="running" />
       <el-button size="small" @click="openHistory">历史排查</el-button>
@@ -198,6 +204,28 @@ const historyView = ref<{ title: string; messages: ChatMsg[] } | null>(null)
 let abort: AbortController | null = null
 
 const currentAlert = computed(() => alerts.value.find((a) => a.id === sessionAlertId.value))
+// 关联告警下拉跟随目标集群：选了集群只看该集群的告警，未选则展示全部
+const filteredAlerts = computed(() =>
+  clusterName.value ? alerts.value.filter((a) => a.cluster === clusterName.value) : alerts.value,
+)
+
+// 下拉选项展示辅助：状态配色/中文文案 + 相对时间
+function statusTag(s: string) {
+  return s === 'active' ? 'danger' : s === 'acked' ? 'warning' : 'success'
+}
+function statusText(s: string) {
+  return s === 'active' ? '未处理' : s === 'acked' ? '已认领' : '已恢复'
+}
+function fmtAgo(t?: string) {
+  if (!t) return '—'
+  const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return '—'
+  const s = Math.max(0, (Date.now() - d.getTime()) / 1000)
+  if (s < 60) return '刚刚'
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`
+  return `${Math.floor(s / 86400)} 天前`
+}
 const canSend = computed(() => gatewayActive.value && !running.value && (!!input.value.trim() || (!!alertId.value && !messages.value.length)))
 
 function renderText(s: string) {
@@ -549,5 +577,35 @@ onBeforeUnmount(() => abort?.abort())
   margin-top: 8px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+</style>
+
+<style>
+/* 关联告警下拉：teleport 到 body，需用 popper-class 全局限定。
+   两行式选项——标题一行省略，次行状态标签 + 集群/服务 + 次数 + 相对时间 */
+.ts-alert-dropdown {
+  max-width: 600px;
+}
+.ts-alert-dropdown .el-select-dropdown__item {
+  height: auto;
+  line-height: 1.5;
+  padding: 7px 20px 7px 12px;
+}
+.ts-alert-dropdown .alert-opt-title {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ts-alert-dropdown .alert-opt-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.ts-alert-dropdown .alert-opt-meta .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 </style>

@@ -130,10 +130,20 @@ docker push {{ registryAddr }}/myapp:v1</pre>
         <template #header>
           <div class="card-header">
             <span>镜像列表（每仓库保留最近 {{ info.retention_per_repo || '∞' }} 个 tag）</span>
-            <el-button size="small" :icon="Refresh" @click="loadImages">刷新</el-button>
+            <div class="header-tools">
+              <el-input
+                v-model="repoKeyword"
+                placeholder="按仓库名模糊搜索"
+                clearable
+                size="small"
+                style="width: 220px"
+                :prefix-icon="Search"
+              />
+              <el-button size="small" :icon="Refresh" @click="loadImages">刷新</el-button>
+            </div>
           </div>
         </template>
-        <el-table :data="images" size="small" v-loading="imagesLoading" empty-text="暂无镜像">
+        <el-table :data="pagedImages" size="small" v-loading="imagesLoading" :empty-text="repoKeyword ? '无匹配仓库' : '暂无镜像'">
           <el-table-column type="expand">
             <template #default="{ row }">
               <el-table :data="row.tags || []" size="small" class="tag-table">
@@ -168,15 +178,25 @@ docker push {{ registryAddr }}/myapp:v1</pre>
             </template>
           </el-table-column>
         </el-table>
+        <div class="pager">
+          <el-pagination
+            v-model:current-page="page"
+            :page-size="pageSize"
+            :total="filteredImages.length"
+            layout="total, prev, pager, next, jumper"
+            size="small"
+            background
+          />
+        </div>
       </el-card>
     </template>
   </el-card>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { FolderOpened, Refresh } from '@element-plus/icons-vue'
+import { FolderOpened, Refresh, Search } from '@element-plus/icons-vue'
 import { registryApi } from '@/api'
 import type { BuildTask, RegistryInfo, RegistryRepo } from '@/types'
 
@@ -194,6 +214,29 @@ const currentTask = ref<BuildTask | null>(null)
 const builds = ref<BuildTask[]>([])
 const images = ref<RegistryRepo[]>([])
 const imagesLoading = ref(false)
+
+// 镜像列表：仓库模糊搜索 + 前端分页（数据全量在前端，仅切片展示）
+const repoKeyword = ref('')
+const page = ref(1)
+const pageSize = 10
+const filteredImages = computed(() => {
+  const kw = repoKeyword.value.trim().toLowerCase()
+  if (!kw) return images.value
+  return images.value.filter((r) => r.name.toLowerCase().includes(kw))
+})
+const pagedImages = computed(() => {
+  const start = (page.value - 1) * pageSize
+  return filteredImages.value.slice(start, start + pageSize)
+})
+watch(repoKeyword, () => {
+  page.value = 1
+})
+
+// 删除/刷新后数据变少时避免停留在空页
+function clampImagePage() {
+  const maxPage = Math.max(1, Math.ceil(filteredImages.value.length / pageSize))
+  if (page.value > maxPage) page.value = maxPage
+}
 const logBoxRef = ref<HTMLElement>()
 
 // 项目名 = 镜像仓库的命名空间(repo 首段,如 ops/myapp 的 ops),从现有镜像
@@ -258,8 +301,10 @@ async function loadImages() {
   try {
     const resp = await registryApi.images()
     images.value = resp.items ?? []
+    clampImagePage()
   } catch {
     images.value = []
+    clampImagePage()
   } finally {
     imagesLoading.value = false
   }
@@ -389,6 +434,16 @@ onBeforeUnmount(stopPoll)
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 .mb {
   margin-bottom: 14px;

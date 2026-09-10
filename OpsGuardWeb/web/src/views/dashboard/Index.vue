@@ -254,7 +254,7 @@ const patrolAnomalies = ref(0)
 const statsLoaded = ref(false)
 
 const activeAlertsTotal = computed(() => alerts.value.filter((a) => a.status !== 'recovered').length)
-const recentAlerts = computed(() => alerts.value.slice(0, 8))
+const recentAlerts = computed(() => alerts.value.slice(0, 5))
 
 // 相对时间：探测/告警时刻以“多久之前”呈现，替代绝对时间戳的宽度压力
 function fmtAgo(t?: string): string {
@@ -462,7 +462,7 @@ async function loadInvestigations() {
     investigations.value = (resp.items ?? [])
       .slice()
       .sort((a, b) => (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at))
-      .slice(0, 8)
+      .slice(0, 5)
   } catch {
     investigations.value = []
   }

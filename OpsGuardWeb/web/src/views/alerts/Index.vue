@@ -4,34 +4,32 @@
       <div class="card-header">
         <span>告警中心</span>
         <div class="header-right">
-          <el-select v-model="cluster" placeholder="全部集群" clearable style="width: 180px" @change="fetchAlerts">
+          <el-select v-model="cluster" placeholder="全部集群" clearable style="width: 180px" @change="onFilterChange">
             <el-option v-for="c in clusters" :key="c.name" :label="c.name" :value="c.name" />
           </el-select>
-          <el-radio-group v-model="status" @change="fetchAlerts">
+          <el-radio-group v-model="status" @change="onFilterChange">
             <el-radio-button value="">全部</el-radio-button>
             <el-radio-button value="active">未处理</el-radio-button>
             <el-radio-button value="acked">已认领</el-radio-button>
             <el-radio-button value="recovered">已恢复</el-radio-button>
           </el-radio-group>
-          <el-button :icon="Refresh" circle @click="fetchAlerts" />
+          <el-button :icon="Refresh" circle @click="onFilterChange" />
         </div>
       </div>
     </template>
 
-    <el-table v-loading="loading" :data="alerts" empty-text="暂无告警">
-      <el-table-column label="级别" width="80">
+    <el-table v-loading="loading" :data="pagedAlerts" empty-text="暂无告警">
+      <el-table-column label="序号" width="60" align="center">
+        <template #default="{ $index }">{{ (page - 1) * pageSize + $index + 1 }}</template>
+      </el-table-column>
+      <el-table-column label="级别" width="70">
         <template #default="{ row }">
-          <el-tag size="small" :type="levelTag(row.level)">{{ row.level }}</el-tag>
+          <el-tag size="small" :type="levelTag(row.level)">{{ levelText(row.level) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="集群" prop="cluster" width="110" />
-      <el-table-column label="服务" prop="service" width="120" />
-      <el-table-column label="类型" width="140">
-        <template #default="{ row }">
-          <el-tag size="small" type="info">{{ typeText(row.type) }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="标题" min-width="220" show-overflow-tooltip>
+      <el-table-column label="服务" prop="service" width="110" show-overflow-tooltip />
+      <el-table-column label="标题" min-width="260" show-overflow-tooltip>
         <template #default="{ row }">
           <span>{{ row.title }}</span>
           <el-tooltip v-if="row.notify_count" :content="`已推送 ${row.notify_count} 次，最近：${formatTime(row.last_notified_at)}`" placement="top">
@@ -42,36 +40,90 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="次数" prop="count" width="70" align="center" />
-      <el-table-column label="首次" width="160">
-        <template #default="{ row }">{{ formatTime(row.first_ts) }}</template>
-      </el-table-column>
       <el-table-column label="最近" width="160">
         <template #default="{ row }">{{ formatTime(row.last_ts) }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="90">
+      <el-table-column label="状态" width="80">
         <template #default="{ row }">
           <el-tag size="small" :type="statusTag(row.status)">{{ statusText(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="200">
+      <el-table-column label="操作" width="150">
         <template #default="{ row }">
-          <el-button link type="warning" @click="goTroubleshoot(row)">排查</el-button>
-          <template v-if="row.status === 'active'">
-            <el-button link type="primary" @click="ack(row)">认领</el-button>
-            <el-button link type="success" @click="recover(row)">恢复</el-button>
-          </template>
-          <template v-else-if="row.status === 'acked'">
-            <el-button link type="success" @click="recover(row)">恢复</el-button>
-          </template>
+          <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+          <el-button v-if="row.status === 'active'" link type="warning" @click="ack(row)">认领</el-button>
+          <el-button v-if="row.status !== 'recovered'" link type="success" @click="recover(row)">恢复</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 告警详情：具体信息 + 通知/处置闭环 -->
+    <el-dialog v-model="detailVisible" title="告警详情" width="660px">
+      <div v-if="detailRow" class="detail">
+        <div class="detail-head">
+          <el-tag :type="levelTag(detailRow.level)" effect="dark" size="small">{{ levelText(detailRow.level) }}</el-tag>
+          <span class="detail-title" :title="detailRow.title">{{ detailRow.title }}</span>
+        </div>
+
+        <el-steps class="loop" :active="loopStep" finish-status="success" align-center>
+          <el-step title="告警触发" :description="formatTime(detailRow.first_ts)" />
+          <el-step title="通知发送" :description="detailRow.notify_count ? `已推送 ${detailRow.notify_count} 次` : '未推送'" />
+          <el-step
+            title="认领处置"
+            :description="detailRow.acked_at ? `${detailRow.acked_by || ''} ${formatTime(detailRow.acked_at)}` : detailRow.status === 'recovered' ? '未认领' : '待认领'"
+          />
+          <el-step title="恢复闭环" :description="detailRow.recovered_at ? formatTime(detailRow.recovered_at) : '未恢复'" />
+        </el-steps>
+
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="集群">{{ detailRow.cluster }}</el-descriptions-item>
+          <el-descriptions-item label="服务">{{ detailRow.service || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="类型">{{ typeText(detailRow.type) }}</el-descriptions-item>
+          <el-descriptions-item label="触发次数">{{ detailRow.count }}</el-descriptions-item>
+          <el-descriptions-item label="首次触发">{{ formatTime(detailRow.first_ts) }}</el-descriptions-item>
+          <el-descriptions-item label="最近触发">{{ formatTime(detailRow.last_ts) }}</el-descriptions-item>
+        </el-descriptions>
+
+        <el-alert
+          v-if="detailRow.notify_count"
+          type="success"
+          :closable="false"
+          class="mt"
+          :title="`已发送通知：成功推送 ${detailRow.notify_count} 次，最近 ${formatTime(detailRow.last_notified_at)}`"
+        />
+        <el-alert v-else type="info" :closable="false" class="mt" title="尚未发送通知" />
+
+        <div class="detail-meta">
+          <el-tag v-if="detailRow.investigations" size="small" type="success" effect="plain">
+            已排查 ×{{ detailRow.investigations }}
+          </el-tag>
+          <el-tag v-else size="small" type="info" effect="plain">未排查</el-tag>
+          <el-tag size="small" :type="statusTag(detailRow.status)">{{ statusText(detailRow.status) }}</el-tag>
+        </div>
+
+        <div class="detail-actions">
+          <el-button v-if="detailRow.status === 'active'" type="primary" @click="ack(detailRow)">认领</el-button>
+          <el-button v-if="detailRow.status !== 'recovered'" type="success" @click="recover(detailRow)">恢复</el-button>
+          <el-button type="warning" @click="goTroubleshoot(detailRow)">AI 排查</el-button>
+        </div>
+      </div>
+    </el-dialog>
+
+    <div class="pager">
+      <el-pagination
+        v-model:current-page="page"
+        :page-size="pageSize"
+        :total="alerts.length"
+        layout="total, prev, pager, next, jumper"
+        size="small"
+        background
+      />
+    </div>
   </el-card>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
@@ -85,6 +137,34 @@ const cluster = ref('')
 const status = ref('')
 const alerts = ref<Alert[]>([])
 const loading = ref(false)
+
+const page = ref(1)
+const pageSize = 10
+const pagedAlerts = computed(() => {
+  const start = (page.value - 1) * pageSize
+  return alerts.value.slice(start, start + pageSize)
+})
+
+// 详情弹窗：按 id 引用列表数据，认领/恢复刷新后弹窗内状态实时联动
+const detailId = ref('')
+const detailVisible = ref(false)
+const detailRow = computed(() => alerts.value.find((a) => a.id === detailId.value))
+
+// 处置闭环进度：触发(必达) → 通知 → 认领 → 恢复
+const loopStep = computed(() => {
+  const r = detailRow.value
+  if (!r) return 0
+  return 1 + (r.notify_count ? 1 : 0) + (r.status !== 'active' ? 1 : 0) + (r.status === 'recovered' ? 1 : 0)
+})
+
+function openDetail(row: Alert) {
+  detailId.value = row.id
+  detailVisible.value = true
+}
+
+function levelText(l: string) {
+  return l === 'error' ? '严重' : l === 'warn' ? '警告' : '提示'
+}
 
 function levelTag(l: string) {
   return l === 'error' ? 'danger' : l === 'warn' ? 'warning' : 'info'
@@ -126,21 +206,40 @@ async function fetchAlerts() {
     if (status.value) params.status = status.value
     const resp = await alertApi.list(params)
     alerts.value = resp.items ?? []
+    clampPage()
   } finally {
     loading.value = false
   }
+}
+
+function onFilterChange() {
+  page.value = 1
+  fetchAlerts()
+}
+
+// 认领/恢复等操作刷新后数据可能变少，避免停留在空页
+function clampPage() {
+  const maxPage = Math.max(1, Math.ceil(alerts.value.length / pageSize))
+  if (page.value > maxPage) page.value = maxPage
 }
 
 async function ack(row: Alert) {
   await alertApi.ack(row.id)
   ElMessage.success('已认领')
   await fetchAlerts()
+  syncDetailAfterRefresh()
 }
 
 async function recover(row: Alert) {
   await alertApi.recover(row.id)
   ElMessage.success('已恢复')
   await fetchAlerts()
+  syncDetailAfterRefresh()
+}
+
+// 处置后若该告警不再符合当前筛选（如筛「未处理」时已认领），关掉详情弹窗
+function syncDetailAfterRefresh() {
+  if (detailVisible.value && !detailRow.value) detailVisible.value = false
 }
 
 // 跳转对话式排查页并预选该告警
@@ -164,6 +263,41 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.detail-title {
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loop {
+  margin: 4px 0 16px;
+}
+.mt {
+  margin-top: 12px;
+}
+.detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 .muted {
   color: var(--el-text-color-placeholder);
