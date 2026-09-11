@@ -140,6 +140,36 @@ func (c *Client) Operation(ctx context.Context, id string) (Operation, error) {
 	return opFromPB(op), nil
 }
 
+// DiffEntry 配置漂移的一处差异（配置路径 + 两侧值）。
+type DiffEntry struct {
+	Path   string `json:"path"`
+	Stored string `json:"stored"`
+	Live   string `json:"live"`
+}
+
+// DiffResult 线上 spec 与配置库存量的逐字段比对结果。
+type DiffResult struct {
+	Drifted  bool        `json:"drifted"`
+	Entries  []DiffEntry `json:"entries,omitempty"`
+	LiveYAML string      `json:"liveYaml,omitempty"`
+}
+
+// DiffConfig 配置漂移检查：Worker 反解线上 spec 与存量配置逐字段比对。
+// storedYAML 为配置库快照（与部署请求同格式的 YAML/JSON）。
+func (c *Client) DiffConfig(ctx context.Context, name, storedYAML string) (DiffResult, error) {
+	cctx, cancel := c.callCtx(ctx)
+	defer cancel()
+	resp, err := c.stub.DiffConfig(cctx, &pb.DiffConfigRequest{Name: name, StoredConfig: []byte(storedYAML)})
+	if err != nil {
+		return DiffResult{}, c.wrapErr(err)
+	}
+	out := DiffResult{Drifted: resp.GetDrifted(), LiveYAML: resp.GetLiveYaml()}
+	for _, e := range resp.GetEntries() {
+		out.Entries = append(out.Entries, DiffEntry{Path: e.GetPath(), Stored: e.GetStored(), Live: e.GetLive()})
+	}
+	return out, nil
+}
+
 // --- 服务视图 ---
 
 // Workload 前端友好的服务摘要（由 Docker 原生 Service 映射）。

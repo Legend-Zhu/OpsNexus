@@ -337,6 +337,58 @@ func (n *NodeClient) CheckFlow(ctx context.Context, req FlowCheckRequest) (FlowC
 	return out, nil
 }
 
+// containerCheckReq mirrors nodeagent.containerCheckReq (one-shot container
+// probe with the service's DNS/hosts view).
+type containerCheckReq struct {
+	Image      string        `json:"image,omitempty"`
+	Command    []string      `json:"command,omitempty"`
+	Env        []string      `json:"env,omitempty"`
+	DNS        []string      `json:"dns,omitempty"`
+	DNSSearch  []string      `json:"dnsSearch,omitempty"`
+	DNSOptions []string      `json:"dnsOptions,omitempty"`
+	ExtraHosts []string      `json:"extraHosts,omitempty"`
+	Timeout    string        `json:"timeout,omitempty"`
+}
+
+// ContainerCheckResult mirrors nodeagent.containerCheckResp.
+type ContainerCheckResult struct {
+	Node      string `json:"node"`
+	OK        bool   `json:"ok"`
+	ExitCode  int    `json:"exitCode"`
+	Output    string `json:"output,omitempty"`
+	LatencyMS int64  `json:"latencyMs"`
+	Timeout   bool   `json:"timeout,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// CheckContainer runs a one-shot container probe on the node (the node worker
+// creates it on its local engine). The node's ContainerCheckResult is returned
+// even on probe-level failure (ok=false), with err only for transport issues.
+func (n *NodeClient) CheckContainer(ctx context.Context, req containerCheckReq) (ContainerCheckResult, error) {
+	var out ContainerCheckResult
+	if err := n.postJSON(ctx, "/api/v1/local/check/container", req, &out); err != nil {
+		return ContainerCheckResult{}, err
+	}
+	return out, nil
+}
+
+// DNSResolverResp mirrors nodeagent.dnsResolverResp (host /etc/resolv.conf
+// nameservers — the deploy precheck's input).
+type DNSResolverResp struct {
+	Node        string   `json:"node"`
+	Nameservers []string `json:"nameservers"`
+	Source      string   `json:"source"`
+}
+
+// DNSResolver reads the node host's resolver nameservers.
+func (n *NodeClient) DNSResolver(ctx context.Context) (*DNSResolverResp, error) {
+	var out DNSResolverResp
+	if err := n.getJSON(ctx, "/api/v1/local/dns-resolver", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // Stats fetches the node's local container stats.
 func (n *NodeClient) Stats(ctx context.Context) (NodeStats, error) {
 	var out NodeStats

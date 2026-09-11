@@ -102,6 +102,26 @@ func (s *Server) Self(ctx context.Context, _ *pb.Empty) (*pb.SelfInfo, error) {
 
 // ---- workload read ----
 
+func (s *Server) DiffConfig(ctx context.Context, req *pb.DiffConfigRequest) (*pb.DiffConfigResponse, error) {
+	if len(req.GetStoredConfig()) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "stored_config is empty")
+	}
+	// Pre-validate the stored body so a config-store snapshot that predates a
+	// contract change reports InvalidArgument (not a confusing NotFound).
+	if _, err := config.LoadBytes("deploy.yaml", req.GetStoredConfig()); err != nil {
+		return nil, status.Error(codes.InvalidArgument, "stored config invalid under current contract: "+err.Error())
+	}
+	res, err := s.orch.DiffConfig(ctx, req.GetName(), req.GetStoredConfig())
+	if err != nil {
+		return nil, status.Error(codes.NotFound, err.Error())
+	}
+	out := &pb.DiffConfigResponse{Drifted: res.Drifted, LiveYaml: res.LiveYAML}
+	for _, e := range res.Entries {
+		out.Entries = append(out.Entries, &pb.DiffEntry{Path: e.Path, Stored: e.Stored, Live: e.Live})
+	}
+	return out, nil
+}
+
 func (s *Server) ListServices(ctx context.Context, req *pb.ListServicesRequest) (*pb.ListServicesResponse, error) {
 	svcs, err := s.orch.ListServices(ctx, req.GetLabel())
 	if err != nil {

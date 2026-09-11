@@ -60,6 +60,10 @@ type Client interface {
 	// RestartContainer restarts a container by ID or name (docker restart;
 	// 404 on a nonexistent container is an error here, the caller maps it).
 	RestartContainer(ctx context.Context, containerID string) error
+
+	// RunOneShot creates, starts, waits for, and removes a short-lived
+	// container (post-deploy egress smoke checks). See oneshot.go.
+	RunOneShot(ctx context.Context, spec OneShotSpec) (OneShotResult, error)
 }
 
 // Filter is a map of filter key → list of values, encoded as the Engine API

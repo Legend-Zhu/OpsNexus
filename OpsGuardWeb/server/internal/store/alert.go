@@ -35,6 +35,9 @@ const (
 	EventLogMatch        EventType = "log_match"
 	EventResourceOver    EventType = "resource_over"
 	EventResourceRecover EventType = "resource_recovered"
+	// EventPostDeployFailed 部署期外呼冒烟失败（Worker P1-8 postDeployChecks
+	// 产生）。只告警不杀任务：服务 healthy 而外呼不可达单独成警。
+	EventPostDeployFailed EventType = "post_deploy_failed"
 	// EventContainerDown 容器失联/停止（非 Worker 事件，由 server 侧 invmonitor
 	// 对 standalone-container 纳管对象做存活探测时产生）。
 	EventContainerDown EventType = "container_down"

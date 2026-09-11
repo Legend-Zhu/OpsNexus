@@ -207,6 +207,58 @@ func (h *Handlers) GetWorkloadOperation(c *gin.Context) {
 	ok(c, http.StatusOK, op)
 }
 
+// --- 配置漂移（diff / adopt，P0-4） ---
+
+// GetWorkloadDrift godoc: GET /api/v1/clusters/:name/workloads/:service/drift
+// 配置漂移检查：Worker 反解线上 spec，与配置库存量快照逐字段比对。
+// 无存量快照（服务由外部创建）返回 404，提示先 adopt。
+func (h *Handlers) GetWorkloadDrift(c *gin.Context) {
+	cli, got := h.workerClient(c)
+	if !got {
+		return
+	}
+	cluster, name := c.Param("name"), c.Param("service")
+	sc, err := h.clusters.ServiceConfig(cluster, name)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "service config: "+err.Error())
+		return
+	}
+	if sc == nil || sc.Config == "" {
+		fail(c, http.StatusNotFound, "服务 "+name+" 无配置存量快照（可能由控制台之外创建），请先执行 adopt 收编")
+		return
+	}
+	res, err := cli.DiffConfig(c.Request.Context(), name, sc.Config)
+	if err != nil {
+		proxyErr(c, "drift check", err)
+		return
+	}
+	ok(c, http.StatusOK, res)
+}
+
+// AdoptWorkload godoc: POST /api/v1/clusters/:name/workloads/:service/adopt
+// 配置收编：线上 spec 反解回灌配置库（覆盖存量快照），diff 清零。不触发滚动。
+func (h *Handlers) AdoptWorkload(c *gin.Context) {
+	cli, got := h.workerClient(c)
+	if !got {
+		return
+	}
+	cluster, name := c.Param("name"), c.Param("service")
+	d, err := cli.GetWorkload(c.Request.Context(), name)
+	if err != nil {
+		proxyErr(c, "get workload", err)
+		return
+	}
+	if d.Config == "" {
+		fail(c, http.StatusConflict, "Worker 无法反解服务 "+name+" 的线上 spec，无法收编")
+		return
+	}
+	if err := h.clusters.SaveServiceConfig(cluster, name, d.Config); err != nil {
+		fail(c, http.StatusInternalServerError, "save adopted config: "+err.Error())
+		return
+	}
+	ok(c, http.StatusOK, gin.H{"cluster": cluster, "service": name, "adopted": true})
+}
+
 // --- 镜像分发（tag 滚动更新第一阶段：先分发、后切换） ---
 
 // distributeImageRequest 镜像预分发请求体。image 与 tag 二选一：

@@ -180,6 +180,23 @@ export interface Operation {
   mode?: string
 }
 
+/** 配置漂移差异（一处字段级差异，path 如 service.hosts） */
+export interface DriftEntry {
+  path: string
+  /** 配置库值；"(absent)" 表示缺失 */
+  stored: string
+  /** 线上值 */
+  live: string
+}
+
+/** 配置漂移检查结果（线上 spec vs 配置库快照） */
+export interface DriftResult {
+  drifted: boolean
+  entries?: DriftEntry[]
+  /** 线上反解配置体（YAML，adopt 后即配置库内容） */
+  liveYaml?: string
+}
+
 /** 日志行（SSE 事件体） */
 export interface LogLine {
   ts: string

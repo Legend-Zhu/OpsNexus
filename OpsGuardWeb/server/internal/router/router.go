@@ -120,6 +120,8 @@ func New(h *api.Handlers) *gin.Engine {
 		clusters.POST("/:name/workloads/:service/scale", h.ScaleWorkload)
 		clusters.POST("/:name/workloads/:service/restart", h.RestartWorkload)
 		clusters.POST("/:name/workloads/:service/distribute", h.DistributeWorkloadImage)
+		clusters.GET("/:name/workloads/:service/drift", h.GetWorkloadDrift)
+		clusters.POST("/:name/workloads/:service/adopt", h.AdoptWorkload)
 		clusters.GET("/:name/workloads/:service/logs", h.StreamWorkloadLogs)
 		clusters.GET("/:name/workloads/ops/:id", h.GetWorkloadOperation)
 

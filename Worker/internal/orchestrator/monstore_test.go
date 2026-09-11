@@ -93,6 +93,8 @@ func (f *fakeRegistrar) Unregister(service string) {
 	f.unreg = append(f.unreg, service)
 }
 
+func (f *fakeRegistrar) EmitEvent(service, typ, level, msg, detail string) {}
+
 func newLifecycleOrch(t *testing.T, d docker.Client) (*Orchestrator, *MonitorConfigStore, *fakeRegistrar) {
 	t.Helper()
 	monCfg := NewMonitorConfigStore(filepath.Join(t.TempDir(), "monitoring.json"))

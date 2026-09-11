@@ -97,8 +97,8 @@ func TestSmokeToolsListOverHTTP(t *testing.T) {
 			t.Errorf("tool %q missing from tools/list (have %d tools)", name, len(resp.Tools))
 		}
 	}
-	if len(resp.Tools) != 60 {
-		t.Errorf("tool count = %d, want 60 (P1 39 + P2 2 + P3 19)", len(resp.Tools))
+	if len(resp.Tools) != 62 {
+		t.Errorf("tool count = %d, want 62 (P1 39 + P2 2 + P3 19 + diff/adopt 2)", len(resp.Tools))
 	}
 
 	// resources/list：P3 只读资源视图（4 清单 + 1 模板）

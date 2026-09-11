@@ -32,6 +32,9 @@ service ManagementService {
   // frontend-friendly Workload view).
   rpc ListServices(ListServicesRequest) returns (ListServicesResponse);
   rpc GetService(GetServiceRequest) returns (ServiceDetail);
+  // DiffConfig 配置漂移检查：Worker 把线上 spec 反解成契约对象，与调用方
+  // 传入的配置库存量逐字段比对，返回差异表（P0-4，drift 治理）。
+  rpc DiffConfig(DiffConfigRequest) returns (DiffConfigResponse);
 
   // ---- workload write (orchestration) ----
   // Writes are only executed on the swarm Raft leader; non-leader managers
@@ -154,6 +157,28 @@ message ServiceDetail {
 }
 
 // ---- workload write ----
+
+// DiffConfigRequest carries the config-store snapshot (YAML/JSON body, same
+// format as the deploy request) to compare against the live spec.
+message DiffConfigRequest {
+  string name = 1;          // 服务名
+  bytes stored_config = 2;  // 配置库存量配置体（YAML/JSON）
+}
+
+// DiffEntry 是一处差异：配置路径（如 service.hosts[0]）及两侧的值。
+message DiffEntry {
+  string path = 1;
+  string stored = 2; // 配置库值（JSON 标量串；缺省为 "(absent)"）
+  string live = 3;   // 线上值（JSON 标量串；缺省为 "(absent)"）
+}
+
+// DiffConfigResponse 汇总漂移结果。live_yaml 附带线上反解配置体，
+// 调用方可直接用它做 adopt（回灌配置库）或作为展示。
+message DiffConfigResponse {
+  bool drifted = 1;
+  repeated DiffEntry entries = 2;
+  string live_yaml = 3;
+}
 
 // DeployRequest carries a YAML or JSON service config body (Content-Type is
 // implied by is_json); the Worker validates and applies it.

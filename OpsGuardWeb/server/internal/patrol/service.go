@@ -35,9 +35,9 @@ type Flow struct {
 
 // Check 单个检查项。
 type Check struct {
-	Type    string `yaml:"type"` // resource | health | port | http | process | flow
+	Type    string `yaml:"type"` // resource | health | port | http | process | flow | drift
 	Cluster string `yaml:"cluster"`
-	Service string `yaml:"service"` // resource/health 必填
+	Service string `yaml:"service"` // resource/health/drift 必填
 	// resource 阈值
 	CPUThreshold float64 `yaml:"cpu_threshold,omitempty"` // 百分比
 	MemThreshold float64 `yaml:"mem_threshold,omitempty"`
@@ -105,7 +105,7 @@ func ParseFlow(yamlText string) (*Flow, error) {
 	}
 	for i, c := range f.Checks {
 		switch c.Type {
-		case "resource", "health":
+		case "resource", "health", "drift":
 			if c.Service == "" {
 				return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].service is required for %s", i, c.Type)}
 			}
@@ -134,7 +134,7 @@ func ParseFlow(yamlText string) (*Flow, error) {
 				}
 			}
 		default:
-			return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].type must be resource|health|port|http|process|flow, got %q", i, c.Type)}
+			return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].type must be resource|health|port|http|process|flow|drift, got %q", i, c.Type)}
 		}
 		if c.Cluster == "" {
 			return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].cluster is required", i)}
@@ -427,6 +427,8 @@ func (s *Service) runCheck(ctx context.Context, c Check) []store.Anomaly {
 		return s.checkProcess(ctx, cli, c)
 	case "flow":
 		return s.checkFlow(ctx, cli, c)
+	case "drift":
+		return []store.Anomaly{s.checkDrift(ctx, cli, base, c)}
 	default:
 		base.OK = false
 		base.Message = "未知检查类型 " + c.Type
@@ -665,6 +667,52 @@ func (s *Service) checkFlow(ctx context.Context, cli *workerproxy.Client, c Chec
 	base.OK = true
 	base.Message = fmt.Sprintf("%d 个节点事务探测「%s」均通过", len(targets), c.Name)
 	return []store.Anomaly{base}
+}
+
+// checkDrift 配置漂移检查（P2-10）：定时对纳管服务跑 diff（Worker 反解线上
+// spec vs 配置库快照逐字段比对），漂移即产出异常项——绕过控制台的
+// docker service update（应急修复）改动会在下次控制台全量更新时丢失，
+// 巡检兜底发现；收编走服务详情的 adopt。
+func (s *Service) checkDrift(ctx context.Context, cli *workerproxy.Client, base store.Anomaly, c Check) store.Anomaly {
+	sc, err := s.st.GetServiceConfig(c.Cluster, c.Service)
+	if err != nil {
+		base.OK = false
+		base.Message = "读取配置快照失败: " + err.Error()
+		return base
+	}
+	if sc == nil || sc.Config == "" {
+		base.OK = false
+		base.Message = "无配置存量快照（服务可能由控制台之外创建），无法漂移比对；请在服务详情执行 adopt 收编"
+		return base
+	}
+	res, err := cli.DiffConfig(ctx, c.Service, sc.Config)
+	if err != nil {
+		base.OK = false
+		base.Message = "漂移检查失败: " + err.Error()
+		return base
+	}
+	if !res.Drifted {
+		base.OK = true
+		base.Message = "配置无漂移（线上与配置库一致）"
+		return base
+	}
+	base.OK = false
+	base.Message = fmt.Sprintf("配置漂移 %d 处（下次控制台全量更新将覆盖线上改动）：%s",
+		len(res.Entries), summarizeDrift(res.Entries))
+	return base
+}
+
+// summarizeDrift 差异路径压缩为消息摘要（最多 5 条，超出省略）。
+func summarizeDrift(entries []workerproxy.DiffEntry) string {
+	paths := make([]string, 0, len(entries))
+	for i, e := range entries {
+		if i >= 5 {
+			paths = append(paths, fmt.Sprintf("…共 %d 处", len(entries)))
+			break
+		}
+		paths = append(paths, e.Path)
+	}
+	return strings.Join(paths, "、")
 }
 
 // secretRefRe 匹配 ${secret:name} 密钥引用。

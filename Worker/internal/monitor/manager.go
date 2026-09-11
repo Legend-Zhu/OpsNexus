@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 
 	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
 	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
@@ -109,6 +110,18 @@ func (m *Manager) Unregister(service string) {
 	}
 	delete(m.active, service)
 	m.log.Info("monitoring unregistered", "service", service)
+}
+
+// EmitEvent persists an ad-hoc event (post-deploy smoke failures, precheck
+// warnings) into the durable queue — satisfies orchestrator.MonitorRegistrar.
+// typ/level are plain strings so the manager keeps satisfying the interface
+// without orchestrator importing monitor (or vice versa).
+func (m *Manager) EmitEvent(service string, typ, level, msg, detail string) {
+	m.store.Add(Event{
+		TS: time.Now().UTC(), Service: service,
+		Type: EventType(typ), Level: Level(level),
+		Msg: msg, Detail: detail,
+	})
 }
 
 // Events returns events from the store, filtered. after > 0 时仅返回

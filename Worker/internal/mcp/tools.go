@@ -23,7 +23,7 @@ type labelIn struct {
 }
 
 type configIn struct {
-	Config string `json:"config" description:"Service config in YAML or JSON (see design doc §4.2)"`
+	Config string `json:"config" description:"Service config in YAML or JSON (see design doc §4.2; supports hosts/dns/stopGracePeriod/readOnly/capabilities etc.; unknown fields are rejected)"`
 }
 
 type updateIn struct {
@@ -49,7 +49,7 @@ type logsIn struct {
 
 type eventsIn struct {
 	Service string `json:"service,omitempty" description:"Filter by service name"`
-	Type    string `json:"type,omitempty" description:"Filter by event type (port_down|http_unhealthy|log_match|resource_over|resource_recovered)"`
+	Type    string `json:"type,omitempty" description:"Filter by event type (port_down|http_unhealthy|log_match|resource_over|resource_recovered|post_deploy_failed)"`
 	Limit   int    `json:"limit,omitempty" description:"Max events to return (default 50)"`
 }
 
@@ -165,7 +165,7 @@ func (h *Handler) registerTools(s *mcp.Server) {
 	// deploy_service
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "deploy_service",
-		Description: "Deploy a new service from a config (YAML/JSON). Returns a pending operation; poll get_operation for convergence.",
+		Description: "Deploy a new service from a config (YAML/JSON). The contract covers K8s-equivalent fields: hosts (hostAliases), dns (dnsConfig), stopGracePeriod, readOnly, capabilities, resources, placement... Unknown fields are rejected (strict parsing). Returns a pending operation; poll get_operation for convergence.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in configIn) (*mcp.CallToolResult, opOut, error) {
 		cfg, err := parseConfig(in.Config)
 		if err != nil {
@@ -384,6 +384,8 @@ func monitorEventType(s string) monitor.EventType {
 		return monitor.EventResourceOver
 	case "resource_recovered":
 		return monitor.EventResourceRecover
+	case "post_deploy_failed":
+		return monitor.EventPostDeployFailed
 	}
 	return monitor.EventType("")
 }

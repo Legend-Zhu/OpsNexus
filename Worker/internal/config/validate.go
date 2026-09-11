@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -80,6 +81,38 @@ func (c *Config) Validate() error {
 		if _, err := parseDurationField(s.Healthcheck.StartPeriod); err != nil {
 			problems = append(problems, "service.healthcheck.startPeriod: "+err.Error())
 		}
+	}
+	for i, h := range s.Hosts {
+		if !hostEntryRe.MatchString(h) {
+			problems = append(problems, fmt.Sprintf("service.hosts[%d] %q must be \"hostname:IP\" (docker --add-host format)", i, h))
+		}
+	}
+	if s.DNS != nil {
+		if len(s.DNS.Nameservers) == 0 && len(s.DNS.Search) == 0 && len(s.DNS.Options) == 0 {
+			problems = append(problems, "service.dns is set but empty; omit it or provide nameservers/search/options")
+		}
+		for i, ns := range s.DNS.Nameservers {
+			if net.ParseIP(strings.TrimSpace(ns)) == nil {
+				problems = append(problems, fmt.Sprintf("service.dns.nameservers[%d] %q is not an IP address", i, ns))
+			}
+		}
+	}
+	if s.StopGracePeriod != "" {
+		if _, err := parseDurationField(s.StopGracePeriod); err != nil {
+			problems = append(problems, "service.stopGracePeriod: "+err.Error())
+		}
+	}
+	for i, b := range s.Secrets {
+		if b.Name == "" {
+			problems = append(problems, fmt.Sprintf("service.secrets[%d].name is required", i))
+		}
+		problems = append(problems, validateBindingTarget("service.secrets", i, b)...)
+	}
+	for i, b := range s.Configs {
+		if b.Name == "" {
+			problems = append(problems, fmt.Sprintf("service.configs[%d].name is required", i))
+		}
+		problems = append(problems, validateBindingTarget("service.configs", i, b)...)
 	}
 	if s.Update != nil {
 		problems = append(problems, validateUpdate("service.update", *s.Update)...)
@@ -173,6 +206,16 @@ func (c *Config) Validate() error {
 			problems = append(problems, fmt.Sprintf("monitoring.resourceThresholds[%d].action %q invalid", i, rt.Action))
 		}
 	}
+	for i, pdc := range m.PostDeployChecks {
+		if pdc.URL == "" {
+			problems = append(problems, fmt.Sprintf("monitoring.postDeployChecks[%d].url is required", i))
+		} else if _, err := url.Parse(pdc.URL); err != nil {
+			problems = append(problems, fmt.Sprintf("monitoring.postDeployChecks[%d].url: %s", i, err.Error()))
+		}
+		if _, err := parseDurationField(pdc.Timeout); err != nil {
+			problems = append(problems, fmt.Sprintf("monitoring.postDeployChecks[%d].timeout: %s", i, err.Error()))
+		}
+	}
 
 	if len(problems) == 0 {
 		return nil
@@ -217,6 +260,18 @@ func validateQty(prefix string, q ResourceQuantities) []string {
 	return p
 }
 
+// validateBindingTarget checks a secret/config binding's target file name
+// (the Engine API wants a bare file NAME relative to /run/secrets).
+func validateBindingTarget(prefix string, i int, b SecretBinding) []string {
+	if b.Target == "" {
+		return nil
+	}
+	if strings.ContainsAny(b.Target, "/\\") || b.Target == "." || b.Target == ".." {
+		return []string{fmt.Sprintf("%s[%d].target %q must be a file name (no path separators)", prefix, i, b.Target)}
+	}
+	return nil
+}
+
 // parseDurationField parses a duration string, treating "" as zero (no error).
 func parseDurationField(s string) (time.Duration, error) {
 	if s == "" {
@@ -226,3 +281,6 @@ func parseDurationField(s string) (time.Duration, error) {
 }
 
 var svcNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
+
+// hostEntryRe matches the docker --add-host format "hostname:IP" (IPv4/IPv6).
+var hostEntryRe = regexp.MustCompile(`^[^\s:]+:(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+)$`)

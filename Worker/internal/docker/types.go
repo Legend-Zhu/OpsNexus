@@ -37,11 +37,23 @@ type TaskSpec struct {
 
 // ContainerSpec is the container definition inside a task.
 type ContainerSpec struct {
-	Image       string             `json:"Image,omitempty"`
+	Image string `json:"Image,omitempty"`
 	// Hostname passes through swarm's templating: "{{.Node.Hostname}}" /
 	// "{{.Task.Slot}}" (worker stacks rely on the per-node form). Must
 	// round-trip through the config schema or a full-spec replace drops it.
-	Hostname    string             `json:"Hostname,omitempty"`
+	Hostname string `json:"Hostname,omitempty"`
+	// Hosts carries extra /etc/hosts entries ("name:IP" strings; Engine API
+	// v1.30+). K8s hostAliases equivalent — a full-spec replace drops it when
+	// unmodeled, which is what broke the 2026-09 portal scan-login migration.
+	Hosts []string `json:"Hosts,omitempty"`
+	// DNSConfig configures the container's DNS (Engine API v1.44+). K8s
+	// pod-level dnsConfig equivalent.
+	DNSConfig *DNSConfig `json:"DNSConfig,omitempty"`
+	// StopGracePeriod is how long the engine waits between SIGTERM and
+	// SIGKILL/SIGSTOP (nanoseconds); nil keeps the engine default (10s).
+	StopGracePeriod *int64 `json:"StopGracePeriod,omitempty"`
+	// StopSignal overrides the task-terminating signal (default SIGTERM).
+	StopSignal  string             `json:"StopSignal,omitempty"`
 	Env         []string           `json:"Env,omitempty"`
 	Command     []string           `json:"Command,omitempty"`
 	Args        []string           `json:"Args,omitempty"`
@@ -52,18 +64,36 @@ type ContainerSpec struct {
 	Healthcheck *HealthConfig      `json:"Healthcheck,omitempty"`
 	Secrets     []*SecretReference `json:"Secrets,omitempty"`
 	Configs     []*ConfigReference `json:"Configs,omitempty"`
+	// ReadOnly mounts the container's root filesystem read-only.
+	ReadOnly bool `json:"ReadOnly,omitempty"`
 	// Privileges holds security-related options (Docker API v1.40+). SecurityOpt
 	// lives here, not at the top level — the Engine API rejects/ignores a bare
 	// SecurityOpt on ContainerSpec.
-	Privileges  *Privileges        `json:"Privileges,omitempty"`
+	Privileges *Privileges `json:"Privileges,omitempty"`
 	// PidMode is the PID namespace mode (Docker API v1.46+, Docker 26.0+).
 	// "host" shares the host PID namespace. Ignored on older daemons.
-	PidMode     string             `json:"PidMode,omitempty"`
+	PidMode string `json:"PidMode,omitempty"`
+}
+
+// DNSConfig mirrors ContainerSpec.DNSConfig (Engine API v1.44+).
+type DNSConfig struct {
+	Nameservers []string `json:"Nameservers,omitempty"`
+	Search      []string `json:"Search,omitempty"`
+	Options     []string `json:"Options,omitempty"`
 }
 
 // Privileges wraps security options accepted by the swarm ContainerSpec.
 type Privileges struct {
 	SecurityOpt []string `json:"SecurityOpt,omitempty"`
+	// Capabilities adds/drops Linux capabilities (Engine API v1.45+,
+	// Docker 27.0+ — the fleet floor is 27.3.1).
+	Capabilities *Capabilities `json:"Capabilities,omitempty"`
+}
+
+// Capabilities mirrors ContainerSpec.Privileges.Capabilities.
+type Capabilities struct {
+	Add  []string `json:"Add,omitempty"`
+	Drop []string `json:"Drop,omitempty"`
 }
 
 // ServiceMode is replicated or global.

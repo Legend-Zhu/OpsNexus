@@ -33,10 +33,12 @@ type Orchestrator struct {
 
 // MonitorRegistrar is the P2 monitoring hook implemented by monitor.Manager.
 // It is a separate interface so orchestrator does not import the monitor
-// package (no import cycle: monitor imports docker+config only).
+// package (no import cycle: monitor imports docker+config only). EmitEvent
+// persists ad-hoc events (post-deploy smoke failures) into the durable queue.
 type MonitorRegistrar interface {
 	Register(service string, cfg *config.Monitoring)
 	Unregister(service string)
+	EmitEvent(service string, typ, level, msg, detail string)
 }
 
 // New constructs an Orchestrator over the given Docker client and operation
@@ -251,7 +253,12 @@ func (o *Orchestrator) Deploy(ctx context.Context, cfg *config.Config) (*Operati
 	op.Mode = cfg.Service.Mode
 	op.AppendStep(fmt.Sprintf("service created (id=%s, replicas=%d)", id, op.Replicas))
 	o.store.Put(op)
-	go o.pollReadiness(op, id, configHasHealth(cfg))
+	go func() {
+		// Precheck before readiness: warn early on the empty-resolv.conf trap.
+		o.resolvPrecheckOp(context.Background(), op, cfg)
+		o.pollReadiness(op, id, configHasHealth(cfg))
+		o.runPostDeployChecks(op, cfg)
+	}()
 	o.registerMonitor(cfg)
 	o.saveMonitoring(cfg.Service.Name, cfg.Monitoring)
 	o.auditAction(ctx, audit.ActionDeploy, cfg.Service.Name, true, "service="+cfg.Service.Image)
@@ -387,7 +394,9 @@ func (o *Orchestrator) executeUpdate(op *Operation, live docker.Service, spec do
 		return
 	}
 	op.AppendStep(fmt.Sprintf("service updated (id=%s)", live.ID))
+	o.resolvPrecheckOp(ctx, op, cfg)
 	o.pollReadiness(op, live.ID, configHasHealth(cfg))
+	o.runPostDeployChecks(op, cfg)
 }
 
 // Scale adjusts the replica count and polls convergence.

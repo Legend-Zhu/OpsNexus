@@ -237,10 +237,18 @@ service:
   args: ["--port", "8080"]
   workdir: /app
   user: "1000:1000"
+  hosts: ["openplatform.nxnzt.cn:172.31.121.45"]  # 容器 /etc/hosts 追加（K8s hostAliases 等价；2026-09 事故字段）
+  dns:                       # 容器 DNS（K8s pod dnsConfig 等价；不配则跟随宿主机 resolv.conf）
+    nameservers: ["59.255.61.160"]
+    search: ["nxnzt.cn"]     # options: ["ndots:2"]
+  stopGracePeriod: 30s       # 停机宽限期（terminationGracePeriodSeconds 等价；默认 10s）
+  stopSignal: SIGTERM        # 停机信号（默认 SIGTERM）
   mounts:
     - { type: volume, source: data, target: /data, readonly: false }
-  secrets: [db-password]    # swarm secret 引用名
-  configs: [app-conf]       # swarm config 引用名
+  readOnly: false            # 只读根文件系统（readOnlyRootFilesystem 等价）
+  capabilities: { add: [NET_ADMIN], drop: [ALL] }   # Engine API v1.45+
+  secrets: [db-password]     # 或细化: [{ name: tls, target: cert.pem, uid: "0", gid: "0", mode: 256 }]
+  configs: [app-conf]        # 同 secrets，支持 {name,target,uid,gid,mode}
   labels: { app: my-app, tier: web }
 
   # 资源
@@ -297,7 +305,19 @@ monitoring:
   resourceThresholds:
     - { metric: cpu, threshold: 80, action: alert }     # 百分比
     - { metric: memory, threshold: 85, action: alert }
+  postDeployChecks:          # 部署后外呼冒烟（P1-8）：任务节点起一次性容器按容器视角探测；
+    - url: "https://xc-web.nxnzt.cn:10443"   # 失败只发 post_deploy_failed 告警，不杀任务
+      expectedStatus: [200]
+      timeout: 8s
 ```
+
+> ⚠ **严格解析**（2026-09 起）：YAML/JSON 均拒绝未知字段，报错列出未知字段名与
+> 契约支持字段清单。手写配置拼错字段、超前使用未支持字段都会在部署入口被拦截，
+> 不再"看起来配上了实际没生效"。agent 自身配置（agent/config.go）同规则。
+>
+> ⚠ **resolv.conf 陷阱**：宿主机 /etc/resolv.conf 无 nameserver 时，Docker 内嵌
+> DNS 兜底 8.8.8.8/8.8.4.4（内网不可达）。服务未配 `dns` 块时，部署预检会检查
+> 目标节点 resolv.conf 并在操作步骤中告警。
 
 ### 4.3 Config → swarm.ServiceSpec 映射要点
 
@@ -310,8 +330,13 @@ monitoring:
 | `mode`/`replicas` | `Mode.Replicated.Replicas` / `Mode.Global` | |
 | `ports[]` | `EndpointSpec.Ports[]` | `PublishedPort`/`TargetPort`/`Protocol`/`PublishMode` |
 | `env`/`command`/`args`/`workdir`/`user` | `ContainerSpec` 对应字段 | |
+| `hosts` | `ContainerSpec.Hosts` | Engine v1.30+；K8s hostAliases 等价，必须可往返（反解/回灌） |
+| `dns` | `ContainerSpec.DNSConfig` | Engine v1.44+；K8s pod dnsConfig 等价 |
+| `stopGracePeriod`/`stopSignal` | `ContainerSpec.StopGracePeriod`/`StopSignal` | `0s` 显式禁用宽限（往返保持） |
+| `readOnly` | `ContainerSpec.ReadOnly` | |
+| `capabilities` | `ContainerSpec.Privileges.Capabilities` | Engine v1.45+ |
 | `mounts` | `ContainerSpec.Mounts` | |
-| `secrets`/`configs` | `ContainerSpec.Secrets`/`ContainerSpec.Configs`（带 `File`/`Mode`） | |
+| `secrets`/`configs` | `ContainerSpec.Secrets`/`ContainerSpec.Configs`（带 `File.Name`/`UID`/`GID`/`Mode`） | 纯名称简写默认 target=name、mode=0444；反解对默认值归一化（`0`→空、0444→0）保证 diff/adopt 字节稳定 |
 | `resources.limits` | `TaskTemplate.Resources.Limits` | `cpu`→`NanoCPUs`（×1e9），`memory`→`MemoryBytes`（解析 `512Mi`） |
 | `resources.reservations` | `TaskTemplate.Resources.Reservations` | 同上 |
 | `healthcheck` | `ContainerSpec.Healthcheck` | `Test`/`Interval`/`Timeout`/`StartPeriod`/`StartInterval`/`Retries`，Duration 用 `time.Duration`（Go SDK 接受，序列化为纳秒） |

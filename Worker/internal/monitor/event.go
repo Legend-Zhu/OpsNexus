@@ -34,6 +34,9 @@ const (
 	EventLogMatch        EventType = "log_match"
 	EventResourceOver    EventType = "resource_over"
 	EventResourceRecover EventType = "resource_recovered"
+	// EventPostDeployFailed 部署期外呼冒烟失败（P1-8 postDeployChecks）。
+	// 只告警不杀任务：服务任务保持 healthy，外呼不可达单独成警。
+	EventPostDeployFailed EventType = "post_deploy_failed"
 )
 
 // Level is the severity of an event.

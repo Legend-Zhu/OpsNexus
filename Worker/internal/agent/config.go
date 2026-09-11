@@ -6,6 +6,8 @@
 package agent
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -33,7 +35,7 @@ type Config struct {
 	// Webhooks is DEPRECATED. Monitoring events are now streamed to the server
 	// over the gRPC SubscribeEvents bidirectional stream. The field is kept for
 	// backward compatibility with old config files and is ignored.
-	Webhooks []string `yaml:"webhooks" json:"webhooks,omitempty"`
+	Webhooks []string   `yaml:"webhooks" json:"webhooks,omitempty"`
 	Auth     AuthConfig `yaml:"auth" json:"auth"`
 }
 
@@ -132,13 +134,23 @@ var DefaultBlacklist = []string{
 // Load reads the agent config from a YAML file, applying defaults for missing
 // fields and validating it, then applies environment overrides (for
 // centralized distribution via orchestration platforms / config maps).
+// Parsing is strict: unknown fields are an error (a typo'd policy knob must
+// not look configured while silently keeping its default).
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read agent config: %w", err)
 	}
 	cfg := DefaultConfig()
-	if err := yaml.Unmarshal(data, cfg); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(cfg); err != nil {
+		var te *yaml.TypeError
+		if errors.As(err, &te) && len(te.Errors) > 0 {
+			return nil, fmt.Errorf("parse agent config: %s\n  supported agent config fields: worker.{role,listen,grpcListen,dataDir,managerURL}, "+
+				"commandPolicy.{mode,allowHostExec,allowContainerExec,timeout,blacklist,whitelist}, auth.{enabled,tokens,authorization_server}, webhooks(deprecated)",
+				te.Error())
+		}
 		return nil, fmt.Errorf("parse agent config: %w", err)
 	}
 	cfg.ApplyDefaults()

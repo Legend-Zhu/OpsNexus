@@ -67,6 +67,21 @@ type serviceAuditIn struct {
 	Limit   int    `json:"limit,omitempty" description:"Max entries (default 20)"`
 }
 
+type serviceDiffOut struct {
+	Drifted bool             `json:"drifted"`
+	Count   int              `json:"count"`
+	Entries []workerproxy.DiffEntry `json:"entries,omitempty"`
+	Hint    string           `json:"hint,omitempty"`
+}
+
+type serviceAdoptOut struct {
+	Cluster  string `json:"cluster"`
+	Service  string `json:"service"`
+	Adopted  bool   `json:"adopted"`
+	Previous string `json:"previous_snapshot_time,omitempty"`
+	Hint     string `json:"hint,omitempty"`
+}
+
 type opOut struct {
 	ID       string   `json:"id"`
 	Type     string   `json:"type"`
@@ -327,6 +342,66 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}
 		return nil, toOpOut(op), nil
 	})
+
+	// service_diff
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "service_diff",
+		Description: "配置漂移检查：对比线上 spec 与配置库存量快照，逐字段输出差异。绕过控制台的 docker service update（应急修复）会造成漂移，下次控制台全量更新会丢失这些改动——先 diff 发现、再 adopt 收编。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterServiceNameIn) (*mcp.CallToolResult, serviceDiffOut, error) {
+		cli, err := h.workerClient(in.Cluster)
+		if err != nil {
+			return nil, serviceDiffOut{}, err
+		}
+		sc, err := h.deps.Clusters.ServiceConfig(in.Cluster, in.Service)
+		if err != nil {
+			return nil, serviceDiffOut{}, err
+		}
+		if sc == nil || sc.Config == "" {
+			return nil, serviceDiffOut{}, fmt.Errorf("service %q has no stored config snapshot on cluster %q (deployed outside the console?) — run service_adopt to rebase the store onto the live spec first", in.Service, in.Cluster)
+		}
+		res, err := cli.DiffConfig(ctx, in.Service, sc.Config)
+		if err != nil {
+			return nil, serviceDiffOut{}, err
+		}
+		out := serviceDiffOut{Drifted: res.Drifted, Count: len(res.Entries), Entries: res.Entries}
+		if res.Drifted {
+			out.Hint = "drift detected: the next console full-spec update will overwrite the live-only changes; call service_adopt to rebase the stored config onto the live spec"
+		}
+		return nil, out, nil
+	})
+
+	// service_adopt
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "service_adopt",
+		Description: "配置收编：把线上 spec 反解后回灌配置库（覆盖存量快照），使 service_diff 清零。用于收编绕过控制台的应急变更（如 docker service update --host-add）。不触发服务滚动更新。",
+	}, audited(h, "service_adopt",
+		func(in clusterServiceNameIn) map[string]string {
+			return map[string]string{"cluster": in.Cluster, "service": in.Service}
+		},
+		func(ctx context.Context, in clusterServiceNameIn) (serviceAdoptOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return serviceAdoptOut{}, err
+			}
+			d, err := cli.GetWorkload(ctx, in.Service)
+			if err != nil {
+				return serviceAdoptOut{}, err
+			}
+			if d.Config == "" {
+				return serviceAdoptOut{}, fmt.Errorf("worker could not reverse-translate the live spec of %q; nothing to adopt", in.Service)
+			}
+			prev := ""
+			if sc, _ := h.deps.Clusters.ServiceConfig(in.Cluster, in.Service); sc != nil {
+				prev = sc.UpdatedAt.Format(time.RFC3339)
+			}
+			if err := h.deps.Clusters.SaveServiceConfig(in.Cluster, in.Service, d.Config); err != nil {
+				return serviceAdoptOut{}, err
+			}
+			return serviceAdoptOut{
+				Cluster: in.Cluster, Service: in.Service, Adopted: true, Previous: prev,
+				Hint: "stored config now matches the live spec; service_diff returns clean. Next console update starts from the adopted config.",
+			}, nil
+		}))
 
 	// service_audit
 	mcp.AddTool(s, &mcp.Tool{

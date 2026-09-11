@@ -33,8 +33,17 @@ func richServiceConfig(name, image string) *config.Config {
 				{Type: "bind", Source: "/srv/data", Target: "/data", ReadOnly: true},
 				{Type: "volume", Source: "cache", Target: "/cache"},
 			},
-			Secrets: []string{"tok"},
-			Configs: []string{"appconf"},
+			Hosts:           []string{"openplatform.nxnzt.cn:172.31.121.45", "intranet.corp:10.0.0.9"},
+			DNS:             &config.DNSConfig{Nameservers: []string{"59.255.61.160"}, Search: []string{"nxnzt.cn"}, Options: []string{"ndots:2"}},
+			StopGracePeriod: "45s",
+			StopSignal:      "SIGINT",
+			ReadOnly:        true,
+			Capabilities:    &config.Capabilities{Add: []string{"NET_ADMIN"}, Drop: []string{"ALL"}},
+			Secrets: []config.SecretBinding{
+				{Name: "tok"},
+				{Name: "tls-cert", Target: "tls.pem", UID: "1000", GID: "1000", Mode: 0o400},
+			},
+			Configs: []config.SecretBinding{{Name: "appconf"}},
 			Resources: &config.Resources{
 				Limits:       &config.ResourceQuantities{CPU: "500m", Memory: "256Mi"},
 				Reservations: &config.ResourceQuantities{CPU: "1000m", Memory: "1Gi"},
@@ -116,7 +125,7 @@ func TestFormatQuantities(t *testing.T) {
 		wantMem string
 	}{
 		{500000000, "500m", 268435456, "256Mi"},
-		{1000000000, "1000m", 1073741824, "1024Mi"},
+		{1000000000, "1000m", 1073741824, "1Gi"},
 		{2500000000, "2500m", 1024, "1Ki"},
 		{123456789, "0.123456789", 777, "777"},
 	} {

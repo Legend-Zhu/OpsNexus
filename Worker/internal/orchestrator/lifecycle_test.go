@@ -92,6 +92,10 @@ func (f *fakeHealthDocker) ExecInspect(context.Context, string) (docker.ExecInsp
 }
 func (f *fakeHealthDocker) RestartContainer(context.Context, string) error { return nil }
 
+func (f *fakeHealthDocker) RunOneShot(context.Context, docker.OneShotSpec) (docker.OneShotResult, error) {
+	return docker.OneShotResult{}, nil
+}
+
 func runningTask(id, nodeID, cid string) docker.Task {
 	return docker.Task{
 		ID:           id,

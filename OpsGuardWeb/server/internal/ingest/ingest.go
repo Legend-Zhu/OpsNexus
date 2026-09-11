@@ -39,6 +39,8 @@ func AlertTitle(cluster string, e *store.IngestEvent) string {
 		return fmt.Sprintf("[%s] 资源超限：%s", prefix, e.Msg)
 	case store.EventContainerDown:
 		return fmt.Sprintf("[%s] 容器不可用：%s", prefix, e.Msg)
+	case store.EventPostDeployFailed:
+		return fmt.Sprintf("[%s] 部署后外呼冒烟失败：%s", prefix, e.Msg)
 	default:
 		return fmt.Sprintf("[%s] %s：%s", prefix, e.Type, e.Msg)
 	}

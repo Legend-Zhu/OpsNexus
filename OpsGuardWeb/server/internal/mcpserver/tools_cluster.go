@@ -63,7 +63,7 @@ type clusterRemoveIn struct {
 type clusterEventsIn struct {
 	Name    string `json:"name" description:"Cluster name"`
 	Service string `json:"service,omitempty" description:"Filter by service name"`
-	Type    string `json:"type,omitempty" description:"Filter by event type (port_down|http_unhealthy|log_match|resource_over|container_down|recovered|patrol_failed)"`
+	Type    string `json:"type,omitempty" description:"Filter by event type (port_down|http_unhealthy|log_match|resource_over|resource_recovered|post_deploy_failed|container_down|recovered|patrol_failed)"`
 	Limit   int    `json:"limit,omitempty" description:"Max events (default 20, max 100)"`
 }
 

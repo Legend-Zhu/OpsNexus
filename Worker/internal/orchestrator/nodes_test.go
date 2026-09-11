@@ -93,6 +93,10 @@ func (f *fakeDocker) ExecInspect(context.Context, string) (docker.ExecInspect, e
 }
 func (f *fakeDocker) RestartContainer(context.Context, string) error { return nil }
 
+func (f *fakeDocker) RunOneShot(context.Context, docker.OneShotSpec) (docker.OneShotResult, error) {
+	return docker.OneShotResult{}, nil
+}
+
 // TestResolveNodeAddrSelfAndByHostname 覆盖 ResolveNodeAddr 的三种解析：
 // node ID、hostname、空 id（= 本机）。
 func TestResolveNodeAddrSelfAndByHostname(t *testing.T) {

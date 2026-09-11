@@ -43,7 +43,26 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 		Workdir:  cs.Dir,
 		User:     cs.User,
 		Labels:   spec.Labels,
+		Hosts:    cs.Hosts,
+		ReadOnly: cs.ReadOnly,
 	}
+	if dc := cs.DNSConfig; dc != nil {
+		s.DNS = &config.DNSConfig{
+			Nameservers: dc.Nameservers,
+			Search:      dc.Search,
+			Options:     dc.Options,
+		}
+	}
+	if cs.StopGracePeriod != nil {
+		// 0 is meaningful here ("no grace period", unlike other duration fields
+		// where 0 = unset), so it must survive the round-trip explicitly.
+		if *cs.StopGracePeriod == 0 {
+			s.StopGracePeriod = "0s"
+		} else {
+			s.StopGracePeriod = formatDurationNS(*cs.StopGracePeriod)
+		}
+	}
+	s.StopSignal = cs.StopSignal
 
 	for _, m := range cs.Mounts {
 		s.Mounts = append(s.Mounts, config.MountConfig{
@@ -58,17 +77,50 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 		s.Healthcheck = h
 	}
 	for _, sec := range cs.Secrets {
-		if sec != nil {
-			s.Secrets = append(s.Secrets, sec.SecretName)
+		if sec == nil {
+			continue
 		}
+		b := config.SecretBinding{Name: sec.SecretName}
+		if f := sec.File; f != nil {
+			b.Target = f.Name
+			b.UID, b.GID, b.Mode = f.UID, f.GID, f.Mode
+			if b.Target == sec.SecretName {
+				b.Target = ""
+			}
+			if b.UID == "0" && b.GID == "0" {
+				b.UID, b.GID = "", ""
+			}
+			if b.Mode == 0o444 {
+				b.Mode = 0
+			}
+		}
+		s.Secrets = append(s.Secrets, b)
 	}
 	for _, cf := range cs.Configs {
-		if cf != nil {
-			s.Configs = append(s.Configs, cf.ConfigName)
+		if cf == nil {
+			continue
 		}
+		b := config.SecretBinding{Name: cf.ConfigName}
+		if f := cf.File; f != nil {
+			b.Target = f.Name
+			b.UID, b.GID, b.Mode = f.UID, f.GID, f.Mode
+			if b.Target == cf.ConfigName {
+				b.Target = ""
+			}
+			if b.UID == "0" && b.GID == "0" {
+				b.UID, b.GID = "", ""
+			}
+			if b.Mode == 0o444 {
+				b.Mode = 0
+			}
+		}
+		s.Configs = append(s.Configs, b)
 	}
 	if priv := cs.Privileges; priv != nil {
 		s.SecurityOpt = priv.SecurityOpt
+		if cap := priv.Capabilities; cap != nil {
+			s.Capabilities = &config.Capabilities{Add: cap.Add, Drop: cap.Drop}
+		}
 	}
 	s.PidMode = cs.PidMode
 
@@ -188,17 +240,23 @@ func formatCPU(nano int64) string {
 }
 
 // formatMemory renders bytes back into a parseMemory-accepted string
-// (Mi/Ki when exact, else plain bytes).
+// (Gi/Mi/Ki when exact, else plain bytes). Gi takes precedence so a stored
+// "1Gi" and the reverse of its spec render identically — the diff comparator
+// (and the no-op guard) rely on byte-stable round-trips.
 func formatMemory(bytes int64) string {
 	if bytes == 0 {
 		return ""
 	}
-	const mib = 1024 * 1024
+	const kib = 1024
+	const mib = 1024 * kib
+	const gib = 1024 * mib
 	switch {
+	case bytes%gib == 0:
+		return strconv.FormatInt(bytes/gib, 10) + "Gi"
 	case bytes%mib == 0:
 		return strconv.FormatInt(bytes/mib, 10) + "Mi"
-	case bytes%1024 == 0:
-		return strconv.FormatInt(bytes/1024, 10) + "Ki"
+	case bytes%kib == 0:
+		return strconv.FormatInt(bytes/kib, 10) + "Ki"
 	default:
 		return strconv.FormatInt(bytes, 10)
 	}

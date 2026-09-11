@@ -33,7 +33,23 @@ func Translate(cfg *config.Config) (docker.ServiceSpec, error) {
 		Args:     s.Args,
 		Dir:      s.Workdir,
 		User:     s.User,
+		Hosts:    s.Hosts,
+		ReadOnly: s.ReadOnly,
 	}
+	if s.DNS != nil && (len(s.DNS.Nameservers) > 0 || len(s.DNS.Search) > 0 || len(s.DNS.Options) > 0) {
+		cs.DNSConfig = &docker.DNSConfig{
+			Nameservers: s.DNS.Nameservers,
+			Search:      s.DNS.Search,
+			Options:     s.DNS.Options,
+		}
+	}
+	if s.StopGracePeriod != "" {
+		if d, err := time.ParseDuration(s.StopGracePeriod); err == nil {
+			grace := d.Nanoseconds()
+			cs.StopGracePeriod = &grace
+		}
+	}
+	cs.StopSignal = s.StopSignal
 	for _, m := range s.Mounts {
 		cs.Mounts = append(cs.Mounts, docker.Mount{
 			Type:     m.Type,
@@ -58,21 +74,31 @@ func Translate(cfg *config.Config) (docker.ServiceSpec, error) {
 		}
 		cs.Healthcheck = hc
 	}
-	for _, name := range s.Secrets {
+	for _, sec := range s.Secrets {
 		cs.Secrets = append(cs.Secrets, &docker.SecretReference{
-			SecretName: name,
-			File:       &docker.SecretReferenceFileTarget{Name: name, Mode: 0o444},
+			SecretName: sec.Name,
+			File: &docker.SecretReferenceFileTarget{
+				Name: secretTargetName(sec, sec.Name),
+				UID:  defaultUID(sec.UID), GID: defaultUID(sec.GID), Mode: defaultFileMode(sec.Mode),
+			},
 		})
 	}
-	for _, name := range s.Configs {
+	for _, cf := range s.Configs {
 		cs.Configs = append(cs.Configs, &docker.ConfigReference{
-			ConfigName: name,
-			File:       &docker.ConfigReferenceFileTarget{Name: name, Mode: 0o444},
+			ConfigName: cf.Name,
+			File: &docker.ConfigReferenceFileTarget{
+				Name: secretTargetName(cf, cf.Name),
+				UID:  defaultUID(cf.UID), GID: defaultUID(cf.GID), Mode: defaultFileMode(cf.Mode),
+			},
 		})
 	}
-	// ---- SecurityOpt / PidMode ----
-	if len(s.SecurityOpt) > 0 {
-		cs.Privileges = &docker.Privileges{SecurityOpt: s.SecurityOpt}
+	// ---- SecurityOpt / Capabilities / PidMode ----
+	priv := &docker.Privileges{SecurityOpt: s.SecurityOpt}
+	if s.Capabilities != nil && (len(s.Capabilities.Add) > 0 || len(s.Capabilities.Drop) > 0) {
+		priv.Capabilities = &docker.Capabilities{Add: s.Capabilities.Add, Drop: s.Capabilities.Drop}
+	}
+	if priv.SecurityOpt != nil || priv.Capabilities != nil {
+		cs.Privileges = priv
 	}
 	cs.PidMode = s.PidMode
 
@@ -199,6 +225,36 @@ func toDockerResources(q *config.ResourceQuantities) (*docker.Resources, error) 
 		r.MemoryBytes = n
 	}
 	return r, nil
+}
+
+// secretTargetName resolves the in-container file name of a secret/config
+// binding: the explicit Target, else the swarm object name. Path separators in
+// Target are rejected in Validate (the Engine API wants a file NAME relative
+// to /run/secrets).
+func secretTargetName(b config.SecretBinding, def string) string {
+	if b.Target == "" {
+		return def
+	}
+	return b.Target
+}
+
+// defaultUID normalizes an empty uid/gid to the engine default ("0") so a
+// translated spec compares byte-equal to the live one the engine persists
+// (Update's no-op guard relies on DeepEqual).
+func defaultUID(v string) string {
+	if v == "" {
+		return "0"
+	}
+	return v
+}
+
+// defaultFileMode normalizes 0 to the engine CLI default (0444) for the same
+// byte-equality reason as defaultUID.
+func defaultFileMode(m uint32) uint32 {
+	if m == 0 {
+		return 0o444
+	}
+	return m
 }
 
 // toDockerUpdateConfig maps config.UpdateConfig to docker.UpdateConfig. Invalid

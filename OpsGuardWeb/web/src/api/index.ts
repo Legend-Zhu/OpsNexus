@@ -12,6 +12,7 @@ import type {
   ClusterNode,
   ContainerInfo,
   ClusterSummary,
+  DriftResult,
   EventItem,
   IdpClient,
   InventoryConfig,
@@ -129,6 +130,12 @@ export const workloadApi = {
     del<Operation>(`/v1/clusters/${cluster}/workloads/${service}`),
   operation: (cluster: string, id: string) =>
     get<Operation>(`/v1/clusters/${cluster}/workloads/ops/${id}`),
+  /** 配置漂移检查：线上 spec vs 配置库快照，逐字段差异 */
+  drift: (cluster: string, service: string) =>
+    get<DriftResult>(`/v1/clusters/${cluster}/workloads/${service}/drift`),
+  /** 配置收编：线上 spec 反解回灌配置库（不触发滚动更新） */
+  adopt: (cluster: string, service: string) =>
+    post<{ cluster: string; service: string; adopted: boolean }>(`/v1/clusters/${cluster}/workloads/${service}/adopt`),
   logsUrl: (cluster: string, service: string, follow = false, tail = 0) =>
     `/api/v1/clusters/${cluster}/workloads/${service}/logs?follow=${follow}${tail > 0 ? `&tail=${tail}` : ''}`,
 }

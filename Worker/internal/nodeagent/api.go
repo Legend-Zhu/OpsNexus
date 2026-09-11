@@ -60,6 +60,8 @@ func (a *API) Routes() map[string]http.HandlerFunc {
 		"GET /api/v1/local/check/port":          a.checkPort,
 		"POST /api/v1/local/check/http":         a.checkHTTP,
 		"POST /api/v1/local/check/flow":         a.checkFlow,
+		"POST /api/v1/local/check/container":    a.checkContainer,
+		"GET /api/v1/local/dns-resolver":        a.dnsResolver,
 	}
 }
 

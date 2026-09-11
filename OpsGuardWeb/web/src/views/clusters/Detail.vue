@@ -384,6 +384,11 @@
               <ul>
                 <li><code>mode</code>：<code>replicated</code>（默认，配 <code>replicas</code>）/ <code>global</code>（每节点一个，勿配 replicas）</li>
                 <li><code>env</code> / <code>command</code> / <code>args</code> / <code>workdir</code> / <code>user</code>：容器运行参数</li>
+                <li><code>hosts</code>：<code>["域名:IP", ...]</code> 容器 /etc/hosts 追加（K8s hostAliases 等价）</li>
+                <li><code>dns</code>：<code>{ nameservers, search, options }</code> 容器 DNS（K8s dnsConfig 等价）；不配则跟随宿主机 resolv.conf——宿主机无 nameserver 时 Docker 兜底 8.8.8.8，内网不可达</li>
+                <li><code>stopGracePeriod</code> / <code>stopSignal</code>：停机宽限期（terminationGracePeriodSeconds 等价）与信号</li>
+                <li><code>readOnly</code> / <code>capabilities</code>：只读根文件系统；Linux capabilities 增删</li>
+                <li><code>secrets</code> / <code>configs</code>：<code>[名称]</code> 或细化 <code>{ name, target, uid, gid, mode }</code>（target 为 /run/secrets 下文件名）</li>
                 <li><code>ports</code>：<code>{ target, published, protocol: tcp|udp, mode: ingress|host }</code>；ingress 模式集群任意节点可访问</li>
                 <li><code>mounts</code>：<code>{ type: volume|bind|tmpfs, source, target, readonly }</code></li>
                 <li><code>resources</code>：<code>limits</code> / <code>reservations</code>，如 <code>{ cpu: "1.0", memory: "512Mi" }</code></li>
@@ -392,7 +397,8 @@
                 <li><code>placement</code>：<code>{ constraints: ["node.role==worker", ...], preferences: [{spread}] }</code></li>
                 <li><code>update</code> / <code>rollback</code>：<code>{ parallelism, delay, failureAction: pause|continue|rollback, monitor, maxFailureRatio }</code></li>
                 <li><code>restart</code>：<code>{ condition: any|on-failure|none, delay, maxAttempts, window }</code></li>
-                <li><code>networks</code> / <code>secrets</code> / <code>configs</code> / <code>labels</code> / <code>logDriver</code> / <code>imagePullPolicy</code>(always|missing|never)</li>
+                <li><code>networks</code> / <code>labels</code> / <code>logDriver</code> / <code>imagePullPolicy</code>(always|missing|never) / <code>securityOpt</code> / <code>pidMode</code></li>
+                <li><b>未知字段会被拒绝</b>（部署报错并列出可用字段）——契约外字段不再被静默忽略</li>
               </ul>
               <h5>monitoring（可选，enabled: true 生效；异常进告警中心并按级别策略通知）</h5>
               <ul>
@@ -400,6 +406,7 @@
                 <li><code>httpChecks</code>：<code>{ url, method, headers, expectedStatus, expectedBody(正则), interval, timeout }</code>——发 http_unhealthy；url 用 localhost 会自动重写为任务节点 IP</li>
                 <li><code>logChecks</code>：<code>{ pattern(Go 正则), level, ignore: [...], action: alert|restart }</code>——日志匹配告警或自动重启</li>
                 <li><code>resourceThresholds</code>：<code>{ metric: cpu|memory, threshold: 百分比, action: alert|restart }</code></li>
+                <li><code>postDeployChecks</code>：<code>{ url, method, headers, body, expectedStatus, timeout, image, command }</code>——部署后在任务节点起一次性容器按容器视角外呼冒烟，失败只发 post_deploy_failed 告警不杀任务</li>
               </ul>
               <div class="muted">部署为异步操作，提交后系统自动跟踪进度，完成或异常时会通知结果。</div>
             </el-collapse-item>
@@ -504,6 +511,32 @@
           <el-descriptions-item label="健康">{{ detail.healthy }} 个</el-descriptions-item>
         </el-descriptions>
 
+        <!-- 配置漂移（P0-4）：线上 spec vs 配置库快照；漂移时提示下次控制台更新会覆盖 -->
+        <div class="drift-bar">
+          <span class="drift-label">配置漂移：</span>
+          <el-tag v-if="driftLoading" size="small" type="info" effect="plain">检查中…</el-tag>
+          <el-tag v-else-if="drift" size="small" :type="drift.drifted ? 'danger' : 'success'" effect="plain">
+            {{ drift.drifted ? `${drift.entries?.length ?? 0} 处差异（控制台更新将被覆盖）` : '无漂移' }}
+          </el-tag>
+          <el-tag v-else size="small" type="info" effect="plain">无配置快照（外部创建）</el-tag>
+          <el-tooltip content="收编：把线上 spec 反解回灌配置库（不触发滚动更新），消除漂移" placement="top">
+            <el-button v-if="drift?.drifted" link type="warning" size="small" :loading="adopting" @click="adoptService">
+              一键收编 (adopt)
+            </el-button>
+          </el-tooltip>
+        </div>
+        <el-table v-if="drift?.drifted && drift.entries?.length" :data="drift.entries" size="small" class="drift-table">
+          <el-table-column prop="path" label="配置路径" min-width="150">
+            <template #default="{ row }"><span class="mono">{{ row.path }}</span></template>
+          </el-table-column>
+          <el-table-column prop="stored" label="配置库" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }"><span class="mono">{{ row.stored }}</span></template>
+          </el-table-column>
+          <el-table-column prop="live" label="线上" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }"><span class="mono">{{ row.live }}</span></template>
+          </el-table-column>
+        </el-table>
+
         <h4>任务</h4>
         <el-table :data="activeTasks" size="small" style="width: 100%">
           <el-table-column prop="id" label="任务 ID" min-width="110" show-overflow-tooltip>
@@ -600,7 +633,7 @@ import { CATEGORIES, CATEGORY_FILTERS, categoryLabel, categoryTagType, invTypeLa
 import { alertRuleApi, clusterApi, eventApi, inventoryApi, nodeApi, workloadApi } from '@/api'
 import { downloadTextFile } from '@/utils/download'
 import { load as yamlLoad, dump as yamlDump } from 'js-yaml'
-import type { AlertRule, AddClusterPayload, ClusterNode, ClusterSummary, ContainerInfo, EventItem, InventoryItem, InventoryView, LogLine, Monitoring, Operation, ProcessInfo, Workload, WorkloadDetail } from '@/types'
+import type { AlertRule, AddClusterPayload, ClusterNode, ClusterSummary, ContainerInfo, DriftResult, EventItem, InventoryItem, InventoryView, LogLine, Monitoring, Operation, ProcessInfo, Workload, WorkloadDetail } from '@/types'
 
 const route = useRoute()
 const clusterName = computed(() => route.params.name as string)
@@ -807,14 +840,24 @@ service:
     - { target: 80, published: 8080 }   # 容器端口 → 主机端口（ingress 模式任意节点可访问）
   # mode: replicated             # replicated（默认）/ global（每节点一个）
   # env / command / args / workdir / user：容器运行参数
+  # hosts: ["openplatform.nxnzt.cn:172.31.121.45"]   # 容器 /etc/hosts 追加（K8s hostAliases 等价）
+  # dns:                         # 容器 DNS（K8s dnsConfig 等价）；不配则跟随宿主机 resolv.conf
+  #   nameservers: ["59.255.61.160"]
+  #   search: ["nxnzt.cn"]       # options: ["ndots:2"]
+  # stopGracePeriod: 30s         # 停机宽限期（terminationGracePeriod 等价，Java 优雅停机建议显式配置）
+  # stopSignal: SIGTERM          # 停机信号（默认 SIGTERM）
   # mounts: [{ type: volume|bind|tmpfs, source, target, readonly }]
+  # readOnly: true               # 只读根文件系统（readOnlyRootFilesystem 等价）
+  # capabilities: { add: [NET_ADMIN], drop: [ALL] }   # Linux capabilities
+  # secrets: [registry-auth]     # 或细化目标: [{ name: tls-cert, target: cert.pem, uid: "0", gid: "0", mode: 256 }]
+  # configs: [nginx-conf]        # 同 secrets，支持 {name,target,uid,gid,mode}
   # resources: { limits: { cpu: "1.0", memory: "512Mi" }, reservations: {...} }
   # registryAuth: { secretRef | inline }   私有仓库凭据
   # healthcheck: { test: ["CMD-SHELL","curl -f http://localhost/"], interval, timeout, retries, startPeriod }
   # placement: { constraints: ["node.role==worker"], preferences: [{spread}] }
   # update / rollback: { parallelism, delay, failureAction: pause|continue|rollback, ... }
   # restart: { condition: any|on-failure|none, delay, maxAttempts, window }
-  # networks / secrets / configs / labels / logDriver / imagePullPolicy
+  # networks / labels / logDriver / imagePullPolicy / securityOpt / pidMode
 monitoring:                      # 可选：监控（异常进告警中心并按级别策略通知）
   enabled: true
   portChecks:                    # TCP 探测已发布端口，连续失败发 port_down
@@ -826,6 +869,10 @@ monitoring:                      # 可选：监控（异常进告警中心并按
   resourceThresholds:            # 资源超限告警或自动重启
     - { metric: cpu, threshold: 80, action: alert }
     - { metric: memory, threshold: 85, action: alert }
+  postDeployChecks:              # 部署后外呼冒烟（在任务节点起一次性容器按容器 DNS 视角探测）；
+    - url: "https://xc-web.nxnzt.cn:10443"   # 失败只发 post_deploy_failed 告警，不杀任务
+      expectedStatus: [200]
+      timeout: 8s
 `
 
 function downloadServiceTemplate() {
@@ -1531,7 +1578,39 @@ async function openDetail(row: Workload) {
   } catch {
     detail.value = null
   }
+  loadDrift(row.name) // 漂移徽标：懒加载，失败静默（外部创建的服务预期 404）
   await loadLogs(false)
+}
+
+// ---- 配置漂移（P0-4 diff/adopt） ----
+const drift = ref<DriftResult | null>(null)
+const driftLoading = ref(false)
+const adopting = ref(false)
+
+async function loadDrift(name: string) {
+  drift.value = null
+  driftLoading.value = true
+  try {
+    drift.value = await workloadApi.drift(clusterName.value, name)
+  } catch {
+    drift.value = null // 无快照 / Worker 不可达：展示为"无配置快照"
+  } finally {
+    driftLoading.value = false
+  }
+}
+
+async function adoptService() {
+  if (!current.value) return
+  adopting.value = true
+  try {
+    await workloadApi.adopt(clusterName.value, current.value.name)
+    ElMessage.success('已收编：配置库已与线上 spec 对齐')
+    await loadDrift(current.value.name)
+  } catch {
+    // 错误已由 http 拦截器提示
+  } finally {
+    adopting.value = false
+  }
 }
 
 async function loadLogs(follow: boolean) {
@@ -1857,6 +1936,19 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   margin-top: 4px;
+}
+.drift-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+.drift-label {
+  font-size: 13px;
+  color: var(--og-text-dim);
+}
+.drift-table {
+  margin-bottom: 12px;
 }
 .cfg-hint {
   font-size: 12px;
