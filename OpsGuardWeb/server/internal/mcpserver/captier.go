@@ -86,7 +86,7 @@ func (h *Handler) clusterGuard(cluster string, need capTier, tool string) error 
 	}
 	if got < need {
 		return fmt.Errorf("cluster %q is not exposed to MCP at level %q (current: %q); tool %q requires %q — "+
-			"enable it in 集群详情 → MCP 能力 (or call cluster_update with mcpAccess)",
+			"enable it in 集群详情 → MCP 能力 (or call cluster_update with mcp_access)",
 			cluster, tierName(need), tierName(got), tool, tierName(need))
 	}
 	return nil
