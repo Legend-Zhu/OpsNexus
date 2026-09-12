@@ -88,8 +88,8 @@ func (c *Config) Validate() error {
 		}
 	}
 	for i, h := range s.Hosts {
-		if !hostEntryRe.MatchString(h) {
-			problems = append(problems, fmt.Sprintf("service.hosts[%d] %q must be \"hostname:IP\" (docker --add-host format)", i, h))
+		if !hostEntryRe.MatchString(h) && !engineHostEntryRe.MatchString(h) {
+			problems = append(problems, fmt.Sprintf("service.hosts[%d] %q must be \"hostname:IP\" (docker --add-host format) or \"IP hostname\" (engine /etc/hosts line form)", i, h))
 		}
 	}
 	if s.DNS != nil {
@@ -289,3 +289,9 @@ var svcNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
 
 // hostEntryRe matches the docker --add-host format "hostname:IP" (IPv4/IPv6).
 var hostEntryRe = regexp.MustCompile(`^[^\s:]+:(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+)$`)
+
+// engineHostEntryRe matches the engine's stored /etc/hosts line form
+// "IP hostname": `docker service update --host-add hostname:IP` persists the
+// entry converted to this shape, so specs adopted from a live cluster (and
+// configs reverse-translated from them) carry it verbatim.
+var engineHostEntryRe = regexp.MustCompile(`^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+)\s+[^\s]+$`)

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"sort"
 	"strings"
 	"sync"
@@ -174,6 +175,13 @@ func (s *Server) GetService(ctx context.Context, req *pb.GetServiceRequest) (*pb
 // forwarding applies; (nil, false, nil) when this instance IS the leader (or
 // leadership is unknown) so the caller handles the RPC locally.
 func (s *Server) leaderClient(ctx context.Context) (pb.ManagementServiceClient, bool, error) {
+	// A forwarded write must be handled here, never re-forwarded: with a
+	// broken swarm advertise addr (0.0.0.0, clusters initialized without
+	// --advertise-addr) the resolved leader address dials back to this very
+	// host and forwarding would loop until the deadline.
+	if forwardedFromLeader(ctx) {
+		return nil, false, nil
+	}
 	leader, err := s.orch.AmILeader(ctx)
 	if err != nil || leader {
 		return nil, false, nil // we are leader (or unknown): handle locally
@@ -181,6 +189,18 @@ func (s *Server) leaderClient(ctx context.Context) (pb.ManagementServiceClient, 
 	addr, err := s.orch.LeaderGRPCAddr(ctx)
 	if err != nil {
 		return nil, true, status.Error(codes.Unavailable, "resolve leader: "+err.Error())
+	}
+	if host, _, serr := net.SplitHostPort(addr); serr == nil && unspecifiedHost(host) {
+		// Dialing an unspecified address lands on loopback — i.e. this very
+		// instance — looping the write. A manager executes swarm writes
+		// through its own daemon (raft is reached over the swarm ports, not
+		// this gRPC), so handling locally is correct; a plain worker-role
+		// node has no control plane and must fail loudly instead.
+		if s.orch.IsSwarmManager(ctx) {
+			return nil, false, nil
+		}
+		return nil, true, status.Errorf(codes.Unavailable,
+			"swarm leader advertise addr is %q (unspecified); cannot forward write from a non-manager node", addr)
 	}
 	// Propagate the incoming token to the leader.
 	token := tokenFromContext(ctx)
@@ -205,6 +225,32 @@ func (s *Server) leaderClient(ctx context.Context) (pb.ManagementServiceClient, 
 	s.leaderAddr = addr
 	s.leaderToken = token
 	return pb.NewManagementServiceClient(conn), true, nil
+}
+
+// forwardedMetaKey marks write RPCs that already traversed a leader forward.
+const forwardedMetaKey = "x-opsguard-forwarded"
+
+// forwardedFromLeader reports whether the incoming RPC carries the forward
+// marker (see forwardCtx).
+func forwardedFromLeader(ctx context.Context) bool {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return false
+	}
+	return len(md.Get(forwardedMetaKey)) > 0
+}
+
+// unspecifiedHost reports whether host cannot be dialed meaningfully: swarm
+// stores "0.0.0.0" (or "::") for nodes whose advertise addr was never pinned
+// to a real interface address.
+func unspecifiedHost(host string) bool {
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		return true
+	}
+	return false
 }
 
 // Close releases the cached leader-forwarding connection (called on shutdown).
@@ -233,8 +279,10 @@ func tokenFromContext(ctx context.Context) string {
 	return ""
 }
 
-// forwardCtx returns ctx with the leader token attached as outgoing metadata.
+// forwardCtx returns ctx marked as forwarded (loop guard) with the leader
+// token attached as outgoing metadata.
 func (s *Server) forwardCtx(ctx context.Context) context.Context {
+	ctx = metadata.AppendToOutgoingContext(ctx, forwardedMetaKey, "1")
 	if s.leaderToken != "" {
 		return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+s.leaderToken)
 	}

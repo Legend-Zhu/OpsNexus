@@ -211,6 +211,15 @@ func (o *Orchestrator) Self(ctx context.Context) (SelfInfo, error) {
 	return si, nil
 }
 
+// IsSwarmManager reports whether the local daemon participates in the swarm
+// control plane (a manager), regardless of leadership. Used by the gRPC layer
+// to decide whether a write RPC can be executed locally when leader forwarding
+// is impossible (e.g. an unspecified leader advertise addr).
+func (o *Orchestrator) IsSwarmManager(ctx context.Context) bool {
+	info, err := o.cli.Info(ctx)
+	return err == nil && info.Swarm.ControlAvailable
+}
+
 // ensureSwarmManager guards swarm control-plane operations: only a daemon with
 // ControlAvailable (a manager) can create/update/scale services. Worker nodes
 // return a clear error instead of the engine's cryptic one.

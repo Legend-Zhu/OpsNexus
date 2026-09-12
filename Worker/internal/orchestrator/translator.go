@@ -5,6 +5,8 @@ package orchestrator
 
 import (
 	"fmt"
+	"net"
+	"strings"
 	"time"
 
 	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
@@ -26,15 +28,15 @@ func Translate(cfg *config.Config) (docker.ServiceSpec, error) {
 
 	// ---- ContainerSpec ----
 	cs := docker.ContainerSpec{
-		Image:    s.Image,
-		Hostname: s.Hostname,
-		Env:      s.Env,
-		Command:  s.Command,
-		Args:     s.Args,
-		Dir:      s.Workdir,
-		User:     s.User,
-		Hosts:    s.Hosts,
-		ReadOnly: s.ReadOnly,
+		Image:     s.Image,
+		Hostname:  s.Hostname,
+		Env:       s.Env,
+		Command:   s.Command,
+		Args:      s.Args,
+		Dir:       s.Workdir,
+		User:      s.User,
+		Hosts:     engineHostEntries(s.Hosts),
+		ReadOnly:  s.ReadOnly,
 	}
 	if s.DNS != nil && (len(s.DNS.Nameservers) > 0 || len(s.DNS.Search) > 0 || len(s.DNS.Options) > 0) {
 		cs.DNSConfig = &docker.DNSConfig{
@@ -279,4 +281,26 @@ func toDockerUpdateConfig(u *config.UpdateConfig) *docker.UpdateConfig {
 		sc.Monitor = d.Nanoseconds()
 	}
 	return sc
+}
+
+// engineHostEntries converts user-facing "hostname:IP" host entries into the
+// engine's stored "IP hostname" line form — the shape `docker service update
+// --host-add hostname:IP` persists, and the only form engine 27.x is known to
+// honor at task start. Entries already in engine form (adopted live specs)
+// pass through unchanged so a translated spec stays byte-equal to live.
+func engineHostEntries(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(in))
+	for _, h := range in {
+		if i := strings.LastIndex(h, ":"); i > 0 && !strings.ContainsAny(h[:i], " \t") {
+			if ip := net.ParseIP(h[i+1:]); ip != nil {
+				out = append(out, h[i+1:]+" "+h[:i])
+				continue
+			}
+		}
+		out = append(out, h)
+	}
+	return out
 }

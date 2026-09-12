@@ -36,7 +36,9 @@ func richServiceConfig(name, image string) *config.Config {
 				{Type: "bind", Source: "/srv/data", Target: "/data", ReadOnly: true},
 				{Type: "volume", Source: "cache", Target: "/cache"},
 			},
-			Hosts:           []string{"openplatform.nxnzt.cn:172.31.121.45", "intranet.corp:10.0.0.9"},
+			// 引擎存储形式：--host-add 冒号输入落库为 "IP hostname"（portal 实测），
+			// 平移对它原样透传，反解-平移往返保持 no-op。
+			Hosts:           []string{"172.31.121.45 openplatform.nxnzt.cn", "10.0.0.9 intranet.corp"},
 			DNS:             &config.DNSConfig{Nameservers: []string{"59.255.61.160"}, Search: []string{"nxnzt.cn"}, Options: []string{"ndots:2"}},
 			StopGracePeriod: "45s",
 			StopSignal:      "SIGINT",
