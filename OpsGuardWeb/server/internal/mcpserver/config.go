@@ -20,8 +20,10 @@ type Config struct {
 	// MaxInvestigations 委托排查（investigation_start）的并发上限；
 	// 超限返回排队提示而非静默堆积。默认 4。
 	MaxInvestigations int `yaml:"max_investigations" json:"maxInvestigations"`
-	// ExecEnabled 打开 exec 透传（service_exec / node_exec，经各集群
-	// Worker MCP 的 exec 工具）。默认关闭；开启后仍要求 token scope=exec。
+	// ExecEnabled 已废弃（P4）：exec 可用性改由目标集群的 MCP 能力档
+	// （store.Cluster.MCPAccess，off|read|write|exec）决定，不再有平台级
+	// 开关。字段保留仅为兼容旧 config（解析不报错），不参与任何判定；
+	// 配置为 true 时启动打一条 deprecation 日志。
 	ExecEnabled bool `yaml:"exec_enabled" json:"execEnabled"`
 	// ClusterURLAllowCIDRs cluster_add/cluster_update 的 worker_url 白名单
 	//（CIDR 列表；空 = 不限制）。收敛"任意内网 URL 可被探测"的 SSRF 面：

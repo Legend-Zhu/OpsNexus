@@ -89,6 +89,10 @@ func (h *Handler) registerInvestigationTools(s *mcp.Server) {
 		}
 		items := make([]investigationRef, 0, len(invs))
 		for _, inv := range invs {
+			// 隐藏 off 档集群的会话（其能力整体不对 MCP 暴露，标题可能含告警信息）。
+			if h.tierForFilter(inv.Cluster) < tierRead {
+				continue
+			}
 			items = append(items, investigationRef{
 				ID: inv.ID, Title: inv.Title, Created: formatTime(inv.CreatedAt),
 			})
@@ -195,7 +199,11 @@ func (m *investigationManager) start(ctx context.Context, in investigationStartI
 		turns = []chatTurn{{Role: "user", Content: in.Question}}
 	}
 
-	// 落库占位（分配 inv-xxx id），随后后台执行
+	// 落库占位（分配 inv-xxx id），随后后台执行。守卫在此刻校验：此时
+	// inv.Cluster 已确定（question 模式来自入参、alert 模式来自告警）。
+	if err := h.clusterGuard(inv.Cluster, tierRead, "investigation_start"); err != nil {
+		return investigationOut{}, err
+	}
 	inv.Model = h.modelName()
 	if err := h.deps.Clusters.SaveInvestigation(inv); err != nil {
 		return investigationOut{}, err
@@ -229,6 +237,9 @@ func (m *investigationManager) continueSession(ctx context.Context, in investiga
 	}
 	if inv == nil {
 		return investigationOut{}, fmt.Errorf("investigation %q not found", in.ID)
+	}
+	if err := h.clusterGuard(inv.Cluster, tierRead, "investigation_continue"); err != nil {
+		return investigationOut{}, err
 	}
 	if statusOf(inv) == "running" {
 		return investigationOut{}, fmt.Errorf("investigation %q is still running; poll investigation_get first", in.ID)
@@ -266,6 +277,9 @@ func (m *investigationManager) get(id string) (investigationOut, error) {
 	}
 	if inv == nil {
 		return investigationOut{}, fmt.Errorf("investigation %q not found", id)
+	}
+	if err := h.clusterGuard(inv.Cluster, tierRead, "investigation_get"); err != nil {
+		return investigationOut{}, err
 	}
 	status := statusOf(inv)
 	out := investigationOut{

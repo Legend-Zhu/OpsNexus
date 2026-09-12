@@ -45,23 +45,26 @@ func (h *Handler) registerInventoryTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "inventory_list",
 		Description: "List a cluster's managed-object inventory: external objects declared for management (standalone containers / host services), each with its category. OpsGuard-deployed swarm services are NOT here — use service_list.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in inventoryListIn) (*mcp.CallToolResult, inventoryListOut, error) {
-		rec, err := h.deps.Clusters.GetStatic(in.Cluster)
-		if err != nil {
-			return nil, inventoryListOut{}, err
-		}
-		items := []store.InventoryItem{}
-		if rec.Inventory != nil {
-			items = rec.Inventory.Items
-		}
-		return nil, inventoryListOut{Items: items, Hint: inventoryCategoryHint}, nil
-	})
+	}, readCluster(h, "inventory_list",
+		func(in inventoryListIn) string { return in.Cluster },
+		func(ctx context.Context, in inventoryListIn) (inventoryListOut, error) {
+			rec, err := h.deps.Clusters.GetStatic(in.Cluster)
+			if err != nil {
+				return inventoryListOut{}, err
+			}
+			items := []store.InventoryItem{}
+			if rec.Inventory != nil {
+				items = rec.Inventory.Items
+			}
+			return inventoryListOut{Items: items, Hint: inventoryCategoryHint}, nil
+		}))
 
 	// inventory_save
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "inventory_save",
 		Description: "Add or update one managed-object inventory item (standalone container / host service). " + inventoryCategoryHint + " Items with monitoring.enabled sync an alert rule automatically.",
-	}, audited(h, "inventory_save",
+	}, auditedCluster(h, "inventory_save",
+		func(in inventorySaveIn) string { return in.Cluster },
 		func(in inventorySaveIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "item": in.Item.Name, "original_name": in.OriginalName}
 		},
@@ -87,7 +90,8 @@ func (h *Handler) registerInventoryTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "inventory_remove",
 		Description: "Delete a managed-object inventory item (and any alert rule synced from it). Destructive: requires confirm=true.",
-	}, audited(h, "inventory_remove",
+	}, auditedCluster(h, "inventory_remove",
+		func(in inventoryRemoveIn) string { return in.Cluster },
 		func(in inventoryRemoveIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "name": in.Name}
 		},

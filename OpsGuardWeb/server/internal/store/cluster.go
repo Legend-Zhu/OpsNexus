@@ -50,6 +50,9 @@ type Cluster struct {
 	// ingest 管线聚合成告警；与 AlertRule 不同，配置不下发 Worker。
 	// nil = 未配置（旧记录不受影响）。
 	NodeMonitoring *NodeMonitoring `json:"nodeMonitoring,omitempty"`
+	// MCPAccess 该集群经管理端 MCP 暴露的能力档（集群级）。nil = 默认
+	// write（除 exec 外全放行，向后兼容）。见 MCPTier。
+	MCPAccess *ClusterMCPAccess `json:"mcpAccess,omitempty"`
 	// Err 最近一次健康探测错误（不持久化，运行时填充）
 	Err string `json:"-"`
 }
@@ -88,6 +91,51 @@ func (c *Cluster) Public() *Cluster {
 	out.HasToken = c.Token != ""
 	out.Token = ""
 	return &out
+}
+
+// MCPTier 集群经管理端 MCP 暴露的能力档（递增包含）。语义与 token scope
+// 对齐但维度不同：scope 管「谁能调」，档位管「这个集群的什么能力能暴露」。
+type MCPTier string
+
+const (
+	// MCPTierOff 不经 MCP 暴露任何集群能力（cluster_list/cluster_get 仍可见）。
+	MCPTierOff MCPTier = "off"
+	// MCPTierRead 只读：查询/日志/指标/拨测/告警读取/排查。
+	MCPTierRead MCPTier = "read"
+	// MCPTierWrite read + 全部变更（部署/扩缩/删除/纳管/规则处置）。
+	MCPTierWrite MCPTier = "write"
+	// MCPTierExec write + 命令执行（service_exec / node_exec，最高危）。
+	MCPTierExec MCPTier = "exec"
+)
+
+// ClusterMCPAccess 集群的 MCP 能力档配置（集群级）。
+// 已定：单集群单档位，不做能力组细化。
+type ClusterMCPAccess struct {
+	// Tier off | read | write | exec；空/未知按 write 处理（见 NormalizeMCPTier）。
+	Tier string `json:"tier"`
+}
+
+// NormalizeMCPTier 把任意取值归一到合法档位：显式 off/read/exec 保留，
+// 其余（含空串、write、未知值）一律 write——默认档，向后兼容。
+func NormalizeMCPTier(s string) MCPTier {
+	switch MCPTier(s) {
+	case MCPTierOff, MCPTierRead, MCPTierExec:
+		return MCPTier(s)
+	default:
+		return MCPTierWrite
+	}
+}
+
+// Validate 校验档位取值（仅接受四档之一）。nil 合法（= 默认 write）。
+func (m *ClusterMCPAccess) Validate() error {
+	if m == nil {
+		return nil
+	}
+	switch MCPTier(m.Tier) {
+	case MCPTierOff, MCPTierRead, MCPTierWrite, MCPTierExec:
+		return nil
+	}
+	return fmt.Errorf("mcpAccess: tier must be one of off|read|write|exec, got %q", m.Tier)
 }
 
 // clusterKey 返回注册表 key。

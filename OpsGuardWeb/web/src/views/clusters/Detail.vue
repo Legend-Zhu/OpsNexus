@@ -351,6 +351,31 @@
           </el-table-column>
         </el-table>
       </el-tab-pane>
+
+      <!-- MCP 能力：本集群经管理端 MCP（外部 AI 助手）暴露的能力档 -->
+      <el-tab-pane label="MCP 能力" name="mcp">
+        <el-alert type="info" :closable="false" class="mb"
+          title="本集群经管理端 MCP 暴露的能力档"
+          description="决定外部 AI 助手（ZCode / Claude / Cursor 等）经 /mcp 对本集群能做哪些操作。与「系统设置 → MCP 接入」的 token scope 是两个正交维度——最终放行 = token scope ∩ 集群档。" />
+        <div class="mcp-card">
+          <el-radio-group v-model="mcpTier">
+            <el-radio-button value="off">off（不暴露）</el-radio-button>
+            <el-radio-button value="read">read（只读）</el-radio-button>
+            <el-radio-button value="write">write（含变更）</el-radio-button>
+            <el-radio-button value="exec">exec（含命令执行）</el-radio-button>
+          </el-radio-group>
+          <el-button size="small" type="primary" :loading="savingMcp" @click="saveMcpAccess" class="mcp-save">保存</el-button>
+        </div>
+        <div class="mcp-desc">
+          <div v-for="d in mcpTierDesc" :key="d.tier" class="mcp-desc-row" :class="{ active: mcpTier === d.tier }">
+            <el-tag size="small" :type="d.tag" effect="plain" class="mcp-desc-tag">{{ d.tier }}</el-tag>
+            <span>{{ d.text }}</span>
+          </div>
+        </div>
+        <el-alert type="warning" :closable="false" class="mt"
+          title="exec 为最高危档"
+          description="允许助手在本集群容器/宿主机执行命令（service_exec / node_exec）。仅对完全信任的消费者开启；实际调用还需助手 token 具备 exec scope，且仍受各节点 Worker 侧 commandPolicy 黑白名单约束。" />
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 部署/编辑对话框 -->
@@ -1199,6 +1224,7 @@ async function fetchCluster() {
   try {
     cluster.value = await clusterApi.get(clusterName.value)
     syncNodeMonFromCluster()
+    syncMcpFromCluster()
   } catch {
     cluster.value = null
   }
@@ -1243,6 +1269,45 @@ async function saveNodeMon() {
     // 错误已由 http.ts 提示
   } finally {
     savingNodeMon.value = false
+  }
+}
+
+// ---- MCP 能力档（集群级 MCPAccess） ----
+const mcpTier = ref<'off' | 'read' | 'write' | 'exec'>('write')
+const savingMcp = ref(false)
+const mcpTierDesc = [
+  { tier: 'off', tag: 'info' as const, text: '不经 MCP 暴露任何集群能力（助手仍能在 cluster_list 看到本集群及档位，但无法读取或操作）' },
+  { tier: 'read', tag: 'primary' as const, text: '只读：服务/节点/日志/指标/拨测/告警读取/排查（部署与变更被拒）' },
+  { tier: 'write', tag: 'warning' as const, text: '含变更：部署/更新/扩缩/重启/删除服务、纳管清单、告警与规则处置（默认档）' },
+  { tier: 'exec', tag: 'danger' as const, text: '含命令执行：在 write 基础上允许 service_exec / node_exec（最高危）' },
+]
+
+function syncMcpFromCluster() {
+  mcpTier.value = cluster.value?.mcpAccess?.tier ?? 'write'
+}
+
+async function saveMcpAccess() {
+  const c = cluster.value
+  if (!c) return
+  savingMcp.value = true
+  try {
+    // update 语义：仅提交 mcpAccess（其余字段缺省=保持现状）
+    const payload: AddClusterPayload = {
+      name: c.name,
+      project_id: c.project_id ?? '',
+      worker_url: c.worker_url,
+      worker_http_url: c.worker_http_url ?? '',
+      mcp_url: c.mcp_url ?? '',
+      desc: c.desc ?? '',
+      mcpAccess: { tier: mcpTier.value },
+    }
+    cluster.value = await clusterApi.update(clusterName.value, payload)
+    syncMcpFromCluster()
+    ElMessage.success(`MCP 能力档已设为 ${mcpTier.value}，立即生效`)
+  } catch {
+    // 错误已由 http.ts 提示
+  } finally {
+    savingMcp.value = false
   }
 }
 
@@ -1815,6 +1880,43 @@ onBeforeUnmount(() => {
 
 .nodemon-card .el-input-number {
   width: 100px;
+}
+
+/* MCP 能力档卡片 */
+.mcp-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.mcp-card .mcp-save {
+  margin-left: auto;
+}
+.mcp-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mcp-desc-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+.mcp-desc-row.active {
+  color: var(--el-text-color-primary);
+  font-weight: 500;
+}
+.mcp-desc-tag {
+  flex: none;
+  width: 56px;
+  text-align: center;
 }
 
 /* 节点卡片 */

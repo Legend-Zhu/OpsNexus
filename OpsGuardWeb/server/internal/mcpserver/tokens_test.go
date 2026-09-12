@@ -135,33 +135,24 @@ func TestUsageFlushAndSummary(t *testing.T) {
 	}
 }
 
-func TestExecGuard(t *testing.T) {
-	newH := func(execEnabled bool) *Handler {
-		return &Handler{
-			auth: newAuthorizer([]TokenConfig{{Name: "ops", Secret: "s", Scope: "exec"}}),
-			deps: Deps{Config: Config{ExecEnabled: execEnabled}},
-		}
-	}
+func TestExecScopeGuard(t *testing.T) {
+	h := &Handler{auth: newAuthorizer([]TokenConfig{{Name: "ops", Secret: "s", Scope: "exec"}})}
 
-	// 开关关闭：即使 exec token 也拒绝
-	h := newH(false)
+	// exec token：通过（集群档由 clusterGuard 单独判定）
 	ctx := withIdentity(context.Background(), &identity{Name: "ops", Scope: ScopeExec})
-	if err := h.execGuard(ctx, "service_exec"); err == nil {
-		t.Fatal("exec with switch off must be rejected")
-	} else if !strings.Contains(err.Error(), "exec_enabled") {
-		t.Fatalf("error should point at exec_enabled: %v", err)
-	}
-
-	// 开关开 + exec token：通过
-	h = newH(true)
-	if err := h.execGuard(ctx, "service_exec"); err != nil {
-		t.Fatalf("exec token with switch on should pass: %v", err)
+	if err := h.execScopeGuard(ctx, "service_exec"); err != nil {
+		t.Fatalf("exec token should pass scope guard: %v", err)
 	}
 
 	// write/read token：拒绝且可解释
 	ctxW := withIdentity(context.Background(), &identity{Name: "w", Scope: ScopeWrite})
-	if err := h.execGuard(ctxW, "node_exec"); err == nil || !strings.Contains(err.Error(), "scope=exec") {
+	if err := h.execScopeGuard(ctxW, "node_exec"); err == nil || !strings.Contains(err.Error(), "scope=exec") {
 		t.Fatalf("write token must be rejected with exec-scope hint: %v", err)
+	}
+
+	// 无身份：拒绝（中间件未挂的 bug 护栏）
+	if err := h.execScopeGuard(context.Background(), "service_exec"); err == nil {
+		t.Fatal("missing identity must be rejected")
 	}
 
 	// canWrite 语义：exec 含 write

@@ -419,3 +419,42 @@ func TestUpdateFollowsHTTP(t *testing.T) {
 		t.Fatalf("explicit mcp_url should be kept, got %q", upd.MCPURL)
 	}
 }
+
+// TestUpdateMCPAccess Update 的档位语义：nil = 保持现状；显式对象才更新；
+// 非法档位拒绝。与 NodeMonitoring 同一套「缺省不改」规则。
+func TestUpdateMCPAccess(t *testing.T) {
+	svc, grpcURL := newTestService(t, false)
+	if _, err := svc.Add(context.Background(), &store.Cluster{
+		Name: "dev", WorkerURL: grpcURL,
+		MCPAccess: &store.ClusterMCPAccess{Tier: "read"},
+	}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+
+	// 不带 MCPAccess（nil）→ 保持 read
+	upd, err := svc.Update(context.Background(), &store.Cluster{Name: "dev", Desc: "d"})
+	if err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if upd.MCPAccess == nil || upd.MCPAccess.Tier != "read" {
+		t.Fatalf("nil MCPAccess must keep existing tier, got %+v", upd.MCPAccess)
+	}
+
+	// 显式对象 → 更新
+	upd, err = svc.Update(context.Background(), &store.Cluster{
+		Name: "dev", MCPAccess: &store.ClusterMCPAccess{Tier: "exec"},
+	})
+	if err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if upd.MCPAccess == nil || upd.MCPAccess.Tier != "exec" {
+		t.Fatalf("explicit MCPAccess must update, got %+v", upd.MCPAccess)
+	}
+
+	// 非法档位 → 拒绝
+	if _, err := svc.Update(context.Background(), &store.Cluster{
+		Name: "dev", MCPAccess: &store.ClusterMCPAccess{Tier: "bogus"},
+	}); err == nil {
+		t.Fatal("invalid tier must be rejected")
+	}
+}

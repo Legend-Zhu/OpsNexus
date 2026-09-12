@@ -9,6 +9,10 @@
     <el-alert type="success" :closable="false" class="mb"
       title="管理端 MCP Server 已启用（外部 AI 助手经 /mcp 用自然语言操作平台）" />
 
+    <el-alert type="info" :closable="false" class="mb" show-icon
+      title="本页管理 token 凭据（谁能调）；各集群暴露哪些能力在集群侧配置"
+      description="exec 等能力档按集群单独设置，见 集群 → 详情 → MCP 能力。最终放行 = 此处 token 的 scope ∩ 目标集群的能力档。" />
+
     <el-descriptions :column="1" border size="small" class="mb">
       <el-descriptions-item label="端点">
         <span class="mono">{{ endpointUrl }}</span>
@@ -94,7 +98,7 @@
           <el-select v-model="createForm.scope" style="width: 100%">
             <el-option label="read（只读：查询/观测/排查）" value="read" />
             <el-option label="write（含全部写操作/部署/构建）" value="write" />
-            <el-option label="exec（含命令执行，最高危；还需服务端打开 exec_enabled）" value="exec" />
+            <el-option label="exec（含命令执行，最高危；还须目标集群档为 exec）" value="exec" />
           </el-select>
           <div class="muted small">破坏性操作（删集群/删服务/缩容到 0 等）还需助手上传 confirm=true，双重防护。</div>
         </el-form-item>

@@ -123,13 +123,15 @@ clusters:
 #   - name 即审计主体；scope=read 只读（查询/观测/排查），write 含全部写操作；
 #   - 破坏性操作（删项目/删集群/删服务/缩容到 0/删镜像）还需工具参数 confirm=true；
 #   - scope 三档：read（只读）< write（变更/部署/构建）< exec（容器/宿主机
-#     命令执行，最高危——只发给完全信任的消费者，且须同时打开 exec_enabled）；
+#     命令执行，最高危——只发给完全信任的消费者）；
+#   - exec 是否真正可用，还取决于目标集群的「MCP 能力档」（off/read/write/exec，
+#     默认 write），在 集群 → 详情 → MCP 能力 配置；
 #   - 接入示例见 docs/管理端MCP-使用手册.md（含工具清单/典型流程/FAQ）；
 #     设计细节见 docs/管理端MCP-Server-设计方案.md。
 # mcp:
 #   enabled: true
 #   max_investigations: 4        # 委托内嵌 AI 排查的并发上限
-#   exec_enabled: false          # exec 透传开关（默认关；开启后仍要求 scope=exec）
+#   exec_enabled: false          # [已废弃] 由集群能力档取代（集群详情 → MCP 能力）；留着仅为兼容旧配置，不参与判定
 #   cluster_url_allow_cidrs: []  # worker_url/worker_http_url 白名单网段（空=不限制；如 ["10.0.0.0/8"]）
 #   tokens:
 #     - name: zcode

@@ -42,6 +42,9 @@ const serverInstructions = "OpsGuard 智能运维平台管理 MCP。能力：项
 	"排查：快查用 service_logs/node_stats/probe_*（秒级、零成本）；深挖用 investigation_start 委托内嵌 AI 排查" +
 	"（question 参数建议按「现象 + 代码侧假设 + 请确认什么」组织），investigation_get 轮询结论，" +
 	"investigation_continue 多轮追问。巡检任务用 patrol_*（patrol_create 的 yaml 骨架见工具描述）。" +
+	"每个集群有一个 MCP 能力档（off|read|write|exec），cluster_list/cluster_get 的 mcp_access 字段可见，" +
+	"决定该集群的集群类工具是否可用：read 只读、write 含变更、exec 才允许命令执行；" +
+	"档位不足时工具返回指向「集群详情 → MCP 能力」的错误。exec 无全局开关，按集群档生效。" +
 	"service_exec/node_exec 是命令执行类最高危工具，仅在与用户明确确认诊断意图后使用。"
 
 // Deps MCP 工具的后端依赖（均为既有 service，直接复用）。
@@ -85,6 +88,11 @@ func New(deps Deps) *Handler {
 		deps.Log = slog.Default()
 	}
 	deps.Config.applyDefaults()
+	if deps.Config.ExecEnabled {
+		deps.Log.Warn("mcp.exec_enabled is deprecated and no longer takes effect; " +
+			"exec is now gated per-cluster by the cluster's MCP access tier (off|read|write|exec) — " +
+			"configure it in 集群详情 → MCP 能力")
+	}
 	h := &Handler{
 		deps:    deps,
 		log:     deps.Log,

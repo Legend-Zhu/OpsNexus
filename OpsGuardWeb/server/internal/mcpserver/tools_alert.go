@@ -74,6 +74,12 @@ func (h *Handler) registerAlertTools(s *mcp.Server) {
 		Name:        "alert_list",
 		Description: "List alerts (default: active). The entry point of troubleshooting: pick one, then service_logs / node_stats / probe_* for evidence, investigation_start for AI deep-dive.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in alertListIn) (*mcp.CallToolResult, alertListOut, error) {
+		// 带 cluster 时按该集群档守卫；不带时跨集群，按各集群档过滤 off。
+		if in.Cluster != "" {
+			if err := h.clusterGuard(in.Cluster, tierRead, "alert_list"); err != nil {
+				return nil, alertListOut{}, err
+			}
+		}
 		status := store.AlertActive
 		if in.Status != "" {
 			status = store.AlertStatus(in.Status)
@@ -89,6 +95,10 @@ func (h *Handler) registerAlertTools(s *mcp.Server) {
 		items := make([]alertOut, 0, len(alerts))
 		for _, a := range alerts {
 			if in.Level != "" && string(a.Level) != in.Level {
+				continue
+			}
+			// 跨集群列表时隐藏 off 档集群的告警（其能力整体不对 MCP 暴露）。
+			if h.tierForFilter(a.Cluster) < tierRead {
 				continue
 			}
 			if len(items) >= limit {
@@ -111,6 +121,9 @@ func (h *Handler) registerAlertTools(s *mcp.Server) {
 		}
 		if a == nil {
 			return nil, alertGetOut{}, fmt.Errorf("alert %q not found", in.ID)
+		}
+		if err := h.clusterGuard(a.Cluster, tierRead, "alert_get"); err != nil {
+			return nil, alertGetOut{}, err
 		}
 		out := alertGetOut{alertOut: toAlertOut(a)}
 		if cli, err := h.workerClient(a.Cluster); err == nil {
@@ -136,6 +149,9 @@ func (h *Handler) registerAlertTools(s *mcp.Server) {
 	}, audited(h, "alert_ack",
 		func(in alertIDIn) map[string]string { return map[string]string{"id": in.ID} },
 		func(ctx context.Context, in alertIDIn) (alertOut, error) {
+			if err := h.guardAlertCluster(in.ID, tierWrite, "alert_ack"); err != nil {
+				return alertOut{}, err
+			}
 			id := identityFrom(ctx)
 			a, err := h.deps.Clusters.AckAlert(in.ID, id.Name)
 			if err != nil {
@@ -151,10 +167,36 @@ func (h *Handler) registerAlertTools(s *mcp.Server) {
 	}, audited(h, "alert_recover",
 		func(in alertIDIn) map[string]string { return map[string]string{"id": in.ID} },
 		func(ctx context.Context, in alertIDIn) (alertOut, error) {
+			if err := h.guardAlertCluster(in.ID, tierWrite, "alert_recover"); err != nil {
+				return alertOut{}, err
+			}
 			a, err := h.deps.Clusters.RecoverAlert(in.ID)
 			if err != nil {
 				return alertOut{}, err
 			}
 			return toAlertOut(a), nil
 		}))
+}
+
+// guardAlertCluster 告警类工具（入参为 alert id，无 cluster 字段）的集群档
+// 守卫：先加载告警解析出所属集群，再按 need 档校验。
+func (h *Handler) guardAlertCluster(id string, need capTier, tool string) error {
+	a, err := h.deps.Clusters.Alert(id)
+	if err != nil {
+		return err
+	}
+	if a == nil {
+		return fmt.Errorf("alert %q not found", id)
+	}
+	return h.clusterGuard(a.Cluster, need, tool)
+}
+
+// tierForFilter 供跨集群列表过滤用：取集群档，读不到时按默认 write（不因
+// 瞬时错误隐藏内容）。
+func (h *Handler) tierForFilter(cluster string) capTier {
+	t, err := h.clusterTier(cluster)
+	if err != nil {
+		return tierWrite
+	}
+	return t
 }

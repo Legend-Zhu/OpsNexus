@@ -153,53 +153,58 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_list",
 		Description: "List swarm services in a cluster with image and replica status.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterServiceIn) (*mcp.CallToolResult, serviceListOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, serviceListOut{}, err
-		}
-		items, err := cli.ListWorkloads(ctx, in.Label)
-		if err != nil {
-			return nil, serviceListOut{}, err
-		}
-		out := make([]workloadOut, 0, len(items))
-		for _, w := range items {
-			out = append(out, toWorkloadOut(w))
-		}
-		return nil, serviceListOut{Items: out}, nil
-	})
+	}, readCluster(h, "service_list",
+		func(in clusterServiceIn) string { return in.Cluster },
+		func(ctx context.Context, in clusterServiceIn) (serviceListOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return serviceListOut{}, err
+			}
+			items, err := cli.ListWorkloads(ctx, in.Label)
+			if err != nil {
+				return serviceListOut{}, err
+			}
+			out := make([]workloadOut, 0, len(items))
+			for _, w := range items {
+				out = append(out, toWorkloadOut(w))
+			}
+			return serviceListOut{Items: out}, nil
+		}))
 
 	// service_get
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_get",
 		Description: "Get one service: tasks, health counts, ports, and the current config snapshot (use it as the base for service_update).",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterServiceNameIn) (*mcp.CallToolResult, serviceDetailOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, serviceDetailOut{}, err
-		}
-		d, err := cli.GetWorkload(ctx, in.Service)
-		if err != nil {
-			return nil, serviceDetailOut{}, err
-		}
-		if sc, _ := h.deps.Clusters.ServiceConfig(in.Cluster, in.Service); sc != nil {
-			d.Config = sc.Config
-		}
-		out := serviceDetailOut{
-			workloadOut: toWorkloadOut(d.Workload),
-			Tasks:       d.Tasks,
-			Healthy:     d.Healthy,
-			Config:      truncStr(d.Config),
-			Hint:        "to change the service, edit config and call service_update",
-		}
-		return nil, out, nil
-	})
+	}, readCluster(h, "service_get",
+		func(in clusterServiceNameIn) string { return in.Cluster },
+		func(ctx context.Context, in clusterServiceNameIn) (serviceDetailOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return serviceDetailOut{}, err
+			}
+			d, err := cli.GetWorkload(ctx, in.Service)
+			if err != nil {
+				return serviceDetailOut{}, err
+			}
+			if sc, _ := h.deps.Clusters.ServiceConfig(in.Cluster, in.Service); sc != nil {
+				d.Config = sc.Config
+			}
+			out := serviceDetailOut{
+				workloadOut: toWorkloadOut(d.Workload),
+				Tasks:       d.Tasks,
+				Healthy:     d.Healthy,
+				Config:      truncStr(d.Config),
+				Hint:        "to change the service, edit config and call service_update",
+			}
+			return out, nil
+		}))
 
 	// service_deploy
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_deploy",
 		Description: "Deploy a new service from a Worker config (YAML/JSON). Images built via build_submit are referenced as registry.opsguard/<name>:<tag>. Returns a pending operation; poll service_operation. Replicas/ports/env/image are fields of the config, not of this tool. Optional category sets the page '分类' column (service.labels.category).",
-	}, audited(h, "service_deploy",
+	}, auditedCluster(h, "service_deploy",
+		func(in serviceDeployIn) string { return in.Cluster },
 		func(in serviceDeployIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "config": in.Config}
 		},
@@ -223,7 +228,8 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_update",
 		Description: "Rolling-update a service with a new full config (get current via service_get.config, edit, submit). Returns a pending operation. Pass category to set/keep the page '分类' (service.labels.category); empty keeps what the config carries.",
-	}, audited(h, "service_update",
+	}, auditedCluster(h, "service_update",
+		func(in serviceUpdateIn) string { return in.Cluster },
 		func(in serviceUpdateIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "service": in.Service, "config": in.Config}
 		},
@@ -245,7 +251,8 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_scale",
 		Description: "Scale a service to the given replica count. replicas=0 stops the service and requires confirm=true.",
-	}, audited(h, "service_scale",
+	}, auditedCluster(h, "service_scale",
+		func(in serviceScaleIn) string { return in.Cluster },
 		func(in serviceScaleIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "service": in.Service, "replicas": strconv.FormatUint(in.Replicas, 10)}
 		},
@@ -268,7 +275,8 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_restart",
 		Description: "Force swarm to re-create a service's tasks (rolling restart). Use for stuck tasks or to reload the image tag digest.",
-	}, audited(h, "service_restart",
+	}, auditedCluster(h, "service_restart",
+		func(in clusterServiceNameIn) string { return in.Cluster },
 		func(in clusterServiceNameIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "service": in.Service}
 		},
@@ -288,7 +296,8 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_remove",
 		Description: "Delete a service and its tasks. Destructive: requires confirm=true.",
-	}, audited(h, "service_remove",
+	}, auditedCluster(h, "service_remove",
+		func(in serviceRemoveIn) string { return in.Cluster },
 		func(in serviceRemoveIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "service": in.Service}
 		},
@@ -313,80 +322,87 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_logs",
 		Description: "Recent log lines of a service (all tasks aggregated, one snapshot — not a stream).",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in serviceLogsIn) (*mcp.CallToolResult, serviceLogsOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, serviceLogsOut{}, err
-		}
-		tail := in.Tail
-		if tail <= 0 {
-			tail = 200
-		}
-		if tail > 1000 {
-			tail = 1000
-		}
-		var lines []string
-		err = cli.StreamLogs(ctx, in.Service, false, tail, in.Since, func(ll workerproxy.LogLine) bool {
-			lines = append(lines, fmt.Sprintf("[%s/%s] %s", ll.TS, ll.Stream, ll.Line))
-			return true
-		})
-		if err != nil {
-			return nil, serviceLogsOut{}, err
-		}
-		if lines == nil {
-			lines = []string{"(no logs in range)"}
-		}
-		return nil, serviceLogsOut{Lines: truncStr(joinLines(lines))}, nil
-	})
+	}, readCluster(h, "service_logs",
+		func(in serviceLogsIn) string { return in.Cluster },
+		func(ctx context.Context, in serviceLogsIn) (serviceLogsOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return serviceLogsOut{}, err
+			}
+			tail := in.Tail
+			if tail <= 0 {
+				tail = 200
+			}
+			if tail > 1000 {
+				tail = 1000
+			}
+			var lines []string
+			err = cli.StreamLogs(ctx, in.Service, false, tail, in.Since, func(ll workerproxy.LogLine) bool {
+				lines = append(lines, fmt.Sprintf("[%s/%s] %s", ll.TS, ll.Stream, ll.Line))
+				return true
+			})
+			if err != nil {
+				return serviceLogsOut{}, err
+			}
+			if lines == nil {
+				lines = []string{"(no logs in range)"}
+			}
+			return serviceLogsOut{Lines: truncStr(joinLines(lines))}, nil
+		}))
 
 	// service_operation
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_operation",
 		Description: "Poll an async lifecycle operation (deploy/update/scale/restart/remove) until it reaches done|failed|partial|canceled.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in serviceOpIn) (*mcp.CallToolResult, opOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, opOut{}, err
-		}
-		op, err := cli.Operation(ctx, in.OpID)
-		if err != nil {
-			return nil, opOut{}, err
-		}
-		return nil, toOpOut(op), nil
-	})
+	}, readCluster(h, "service_operation",
+		func(in serviceOpIn) string { return in.Cluster },
+		func(ctx context.Context, in serviceOpIn) (opOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return opOut{}, err
+			}
+			op, err := cli.Operation(ctx, in.OpID)
+			if err != nil {
+				return opOut{}, err
+			}
+			return toOpOut(op), nil
+		}))
 
 	// service_diff
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_diff",
 		Description: "配置漂移检查：对比线上 spec 与配置库存量快照，逐字段输出差异。绕过控制台的 docker service update（应急修复）会造成漂移，下次控制台全量更新会丢失这些改动——先 diff 发现、再 adopt 收编。",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterServiceNameIn) (*mcp.CallToolResult, serviceDiffOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, serviceDiffOut{}, err
-		}
-		sc, err := h.deps.Clusters.ServiceConfig(in.Cluster, in.Service)
-		if err != nil {
-			return nil, serviceDiffOut{}, err
-		}
-		if sc == nil || sc.Config == "" {
-			return nil, serviceDiffOut{}, fmt.Errorf("service %q has no stored config snapshot on cluster %q (deployed outside the console?) — run service_adopt to rebase the store onto the live spec first", in.Service, in.Cluster)
-		}
-		res, err := cli.DiffConfig(ctx, in.Service, sc.Config)
-		if err != nil {
-			return nil, serviceDiffOut{}, err
-		}
-		out := serviceDiffOut{Drifted: res.Drifted, Count: len(res.Entries), Entries: res.Entries}
-		if res.Drifted {
-			out.Hint = "drift detected: the next console full-spec update will overwrite the live-only changes; call service_adopt to rebase the stored config onto the live spec"
-		}
-		return nil, out, nil
-	})
+	}, readCluster(h, "service_diff",
+		func(in clusterServiceNameIn) string { return in.Cluster },
+		func(ctx context.Context, in clusterServiceNameIn) (serviceDiffOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return serviceDiffOut{}, err
+			}
+			sc, err := h.deps.Clusters.ServiceConfig(in.Cluster, in.Service)
+			if err != nil {
+				return serviceDiffOut{}, err
+			}
+			if sc == nil || sc.Config == "" {
+				return serviceDiffOut{}, fmt.Errorf("service %q has no stored config snapshot on cluster %q (deployed outside the console?) — run service_adopt to rebase the store onto the live spec first", in.Service, in.Cluster)
+			}
+			res, err := cli.DiffConfig(ctx, in.Service, sc.Config)
+			if err != nil {
+				return serviceDiffOut{}, err
+			}
+			out := serviceDiffOut{Drifted: res.Drifted, Count: len(res.Entries), Entries: res.Entries}
+			if res.Drifted {
+				out.Hint = "drift detected: the next console full-spec update will overwrite the live-only changes; call service_adopt to rebase the stored config onto the live spec"
+			}
+			return out, nil
+		}))
 
 	// service_adopt
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_adopt",
 		Description: "配置收编：把线上 spec 反解后回灌配置库（覆盖存量快照），使 service_diff 清零。用于收编绕过控制台的应急变更（如 docker service update --host-add）。不触发服务滚动更新。",
-	}, audited(h, "service_adopt",
+	}, auditedCluster(h, "service_adopt",
+		func(in clusterServiceNameIn) string { return in.Cluster },
 		func(in clusterServiceNameIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "service": in.Service}
 		},
@@ -419,21 +435,23 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_audit",
 		Description: "Recent operation audit of the cluster's worker (deploy/update/scale/restart/remove/exec), newest first.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in serviceAuditIn) (*mcp.CallToolResult, serviceAuditOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, serviceAuditOut{}, err
-		}
-		limit := in.Limit
-		if limit <= 0 {
-			limit = 20
-		}
-		raw, err := cli.Audit(ctx, "", limit)
-		if err != nil {
-			return nil, serviceAuditOut{}, err
-		}
-		return nil, serviceAuditOut{Items: truncJSON(raw)}, nil
-	})
+	}, readCluster(h, "service_audit",
+		func(in serviceAuditIn) string { return in.Cluster },
+		func(ctx context.Context, in serviceAuditIn) (serviceAuditOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return serviceAuditOut{}, err
+			}
+			limit := in.Limit
+			if limit <= 0 {
+				limit = 20
+			}
+			raw, err := cli.Audit(ctx, "", limit)
+			if err != nil {
+				return serviceAuditOut{}, err
+			}
+			return serviceAuditOut{Items: truncJSON(raw)}, nil
+		}))
 }
 
 // workerClient 按集群名取 Worker 客户端（service/diag 工具共用第一步）。

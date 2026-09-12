@@ -22,6 +22,14 @@ export interface ClusterSummary {
   inventory?: InventoryConfig
   /** 宿主机资源阈值（集群级，server 侧周期采样各节点 host 指标评估） */
   nodeMonitoring?: NodeMonitoring
+  /** MCP 能力档（集群级）：该集群经管理端 MCP 暴露的能力面；缺省 = write */
+  mcpAccess?: MCPAccess
+}
+
+/** 集群 MCP 能力档：off < read < write < exec（与 token scope 正交，最终放行=两者交集） */
+export interface MCPAccess {
+  /** 能力档：off=不经 MCP 暴露；read=只读；write=含变更；exec=含命令执行（最高危） */
+  tier: 'off' | 'read' | 'write' | 'exec'
 }
 
 /** 宿主机资源阈值（集群级 NodeMonitoring）：超阈值经 ingest 管线产生告警并按通知策略推渠道 */
@@ -55,6 +63,8 @@ export interface AddClusterPayload {
   inventory?: InventoryConfig
   /** 宿主机资源阈值（集群级，可选配置） */
   nodeMonitoring?: NodeMonitoring
+  /** MCP 能力档（集群级，可选配置；缺省 = write） */
+  mcpAccess?: MCPAccess
 }
 
 /** 项目（管理层级第一层：项目 → 集群） */

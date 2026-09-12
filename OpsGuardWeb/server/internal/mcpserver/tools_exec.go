@@ -1,8 +1,8 @@
-// exec 透传（P3）：经各集群 Worker MCP 的 exec 工具做容器/宿主机命令执行。
-// 三重防护（设计方案 §7.4）：mcp.exec_enabled 开关（默认关）+ token
-// scope=exec（独立显式授权，read/write 不可用）+ 全量审计（命令原文落库）。
-// 链路：管理端 →（进程内 MCP 客户端）→ 目标集群 Worker /mcp → 节点执行，
-// 命令仍受 Worker 侧 commandPolicy 黑白名单约束。
+// exec 透传（P3 引入；P4 起开关语义下沉为集群能力档）。经各集群 Worker MCP
+// 的 exec 工具做容器/宿主机命令执行。双重防护：token scope=exec（独立显式
+// 授权）+ 目标集群能力档=exec（逐集群显式开启，见 captier.go）；命令仍受
+// Worker 侧 commandPolicy 黑白名单约束，且全量审计（命令原文落库）。
+// 链路：管理端 →（进程内 MCP 客户端）→ 目标集群 Worker /mcp → 节点执行。
 package mcpserver
 
 import (
@@ -34,36 +34,18 @@ type nodeExecIn struct {
 	Node    string `json:"node,omitempty" description:"Target node (hostname or id). Empty = ALL nodes"`
 }
 
-// execGuard exec 工具统一守卫：配置开关 + exec scope（叠加在端点鉴权之上）。
-func (h *Handler) execGuard(ctx context.Context, tool string) error {
-	if !h.deps.Config.ExecEnabled {
-		return fmt.Errorf("exec passthrough is disabled (set mcp.exec_enabled=true in config.yaml to enable)")
-	}
+// execScopeGuard exec 工具的 token scope 守卫（集群档由 execCluster 包装器
+// 的 clusterGuard 承担）。原 mcp.exec_enabled 全局开关已废弃，不再在此判定。
+func (h *Handler) execScopeGuard(ctx context.Context, tool string) error {
 	id := identityFrom(ctx)
+	if id == nil {
+		return fmt.Errorf("unauthorized: no MCP token identity (bug: middleware not applied)")
+	}
 	if !id.canExec() {
 		return fmt.Errorf("token %q (scope=%s) cannot use %q: exec requires a dedicated scope=exec token — "+
 			"it grants command execution on managed clusters and is only issued to fully trusted consumers", id.Name, id.Scope, tool)
 	}
 	return nil
-}
-
-// auditedExec audited 的 exec 变体：execGuard + 审计（命令原文入摘要）。
-func auditedExec[In any, Out any](h *Handler, tool string, argsOf func(In) map[string]string,
-	fn func(ctx context.Context, in In) (Out, error),
-) func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error) {
-	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
-		var zero Out
-		if err := h.execGuard(ctx, tool); err != nil {
-			return nil, zero, err
-		}
-		start := time.Now()
-		out, err := fn(ctx, in)
-		h.auditWrite(ctx, tool, summarizeArgs(argsOf(in)), err, start)
-		if err != nil {
-			return nil, zero, err
-		}
-		return nil, out, nil
-	}
 }
 
 // ensureClusterMCP 保证目标集群的 Worker MCP 已连接（exec 走该通道）。
@@ -106,8 +88,9 @@ func (h *Handler) registerExecTools(s *mcp.Server) {
 	// service_exec（容器内执行）
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_exec",
-		Description: "Run a command inside a running task container of a service (diagnostics: cat config, curl localhost, ss -tlnp …). Read-only intent recommended; subject to the worker's command policy. Requires exec scope and mcp.exec_enabled on the server.",
-	}, auditedExec(h, "service_exec",
+		Description: "Run a command inside a running task container of a service (diagnostics: cat config, curl localhost, ss -tlnp …). Read-only intent recommended; subject to the worker's command policy. Requires exec scope and the target cluster's MCP access tier set to \"exec\" (cluster detail → MCP 能力).",
+	}, execCluster(h, "service_exec",
+		func(in serviceExecIn) string { return in.Cluster },
 		func(in serviceExecIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "service": in.Service, "command": fmt.Sprint(in.Command)}
 		},
@@ -126,8 +109,9 @@ func (h *Handler) registerExecTools(s *mcp.Server) {
 	// node_exec（宿主机执行）
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "node_exec",
-		Description: "Run a command on the host OS of a node via nsenter (network/namespace diagnostics: ss, ip addr, df). node empty = ALL nodes — be explicit. Highest-risk tool: requires exec scope + mcp.exec_enabled; worker command policy still applies.",
-	}, auditedExec(h, "node_exec",
+		Description: "Run a command on the host OS of a node via nsenter (network/namespace diagnostics: ss, ip addr, df). node empty = ALL nodes — be explicit. Highest-risk tool: requires exec scope + the target cluster's MCP access tier set to \"exec\"; worker command policy still applies.",
+	}, execCluster(h, "node_exec",
+		func(in nodeExecIn) string { return in.Cluster },
 		func(in nodeExecIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "node": in.Node, "command": in.Command}
 		},

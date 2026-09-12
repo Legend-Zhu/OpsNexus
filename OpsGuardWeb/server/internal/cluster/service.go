@@ -272,6 +272,12 @@ func (s *Service) Add(ctx context.Context, in *store.Cluster) (*store.Cluster, e
 			return nil, err
 		}
 	}
+	// MCP 能力档校验（off|read|write|exec 之一；nil = 默认 write）。
+	if in.MCPAccess != nil {
+		if err := in.MCPAccess.Validate(); err != nil {
+			return nil, err
+		}
+	}
 
 	probeCtx, cancel := context.WithTimeout(ctx, s.probeTimeout)
 	defer cancel()
@@ -313,6 +319,7 @@ func (s *Service) Add(ctx context.Context, in *store.Cluster) (*store.Cluster, e
 		Desc:           in.Desc,
 		Inventory:      in.Inventory,
 		NodeMonitoring: in.NodeMonitoring,
+		MCPAccess:      in.MCPAccess,
 		Status:         store.ClusterOnline,
 		LastSeen:       time.Now().UTC(),
 	}
@@ -378,6 +385,14 @@ func (s *Service) Update(ctx context.Context, in *store.Cluster) (*store.Cluster
 			return nil, err
 		}
 		existing.NodeMonitoring = in.NodeMonitoring
+	}
+	// MCPAccess: 同 NodeMonitoring 语义——仅在请求体显式包含时更新，
+	// nil = 保持现状（详情页只改别的字段时不应误清档位）。
+	if in.MCPAccess != nil {
+		if err := in.MCPAccess.Validate(); err != nil {
+			return nil, err
+		}
+		existing.MCPAccess = in.MCPAccess
 	}
 	if err := s.store.PutCluster(existing); err != nil {
 		return nil, err

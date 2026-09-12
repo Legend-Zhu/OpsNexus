@@ -57,6 +57,15 @@
       <el-table-column label="最近探测" :width="colW.lastSeen">
         <template #default="{ row }">{{ formatTime(row.last_seen) }}</template>
       </el-table-column>
+      <el-table-column label="MCP 能力" :width="colW.mcp">
+        <template #default="{ row }">
+          <el-tooltip :content="mcpTierText(row.mcpAccess?.tier)" placement="top">
+            <el-tag :type="mcpTierTag(row.mcpAccess?.tier)" size="small" effect="plain">
+              {{ row.mcpAccess?.tier ?? 'write' }}
+            </el-tag>
+          </el-tooltip>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" :width="colW.actions" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="$router.push(`/clusters/${row.name}`)">详情</el-button>
@@ -215,6 +224,7 @@ const colW = computed(() => {
   const project = col('项目', longest((c) => (projectName(c) ? textWidth(projectName(c)!, 12) + TAG_PAD : 0)), 90, 320)
   const status = col('状态', statusTextW, 80, 140)
   const lastSeen = col('最近探测', longest((c) => textWidth(formatTime(c.last_seen), 14)), 150, 220)
+  const mcp = col('MCP 能力', textWidth('write', 12) + TAG_PAD, 90, 130)
   const actions = Math.max(150, Math.ceil(3 * textWidth('详情', 14) + 2 * 12 + 3 * 10 + CELL_PAD))
   const nameNeed = col('名称', longest((c) => textWidth(c.name, 14, 600) + (c.desc ? 8 + textWidth(c.desc, 12) : 0)), 120, 520)
   const endpointNeed = col(
@@ -225,7 +235,7 @@ const colW = computed(() => {
   )
 
   // 容器减去固定内容列后，剩余宽度按两列的内容占比分摊（不足时按比例压缩）
-  const avail = Math.max(320, (tableWidth.value || 1040) - project - status - lastSeen - actions)
+  const avail = Math.max(320, (tableWidth.value || 1040) - project - status - lastSeen - mcp - actions)
   const need = nameNeed + endpointNeed
   const nameW = Math.max(90, Math.floor((avail * nameNeed) / need))
   return {
@@ -234,6 +244,7 @@ const colW = computed(() => {
     status,
     endpoint: Math.max(90, avail - nameW),
     lastSeen,
+    mcp,
     actions,
   }
 })
@@ -315,6 +326,34 @@ function formatTime(ts?: string) {
 }
 function projectName(row: ClusterSummary) {
   return projects.value.find((p) => p.id === row.project_id)?.name
+}
+
+/** MCP 能力档标签配色：off 灰、read 蓝、write 橙、exec 红（缺省 write） */
+function mcpTierTag(tier?: string): 'info' | 'primary' | 'warning' | 'danger' {
+  switch (tier ?? 'write') {
+    case 'off':
+      return 'info'
+    case 'read':
+      return 'primary'
+    case 'exec':
+      return 'danger'
+    default:
+      return 'warning'
+  }
+}
+
+/** MCP 能力档说明（tooltip）。 */
+function mcpTierText(tier?: string): string {
+  switch (tier ?? 'write') {
+    case 'off':
+      return '不经管理端 MCP 暴露任何能力'
+    case 'read':
+      return '只读：查询/日志/指标/拨测/告警/排查'
+    case 'exec':
+      return '含命令执行：write + service_exec/node_exec（最高危）'
+    default:
+      return '含变更：部署/扩缩/删除/纳管/规则（默认档）'
+  }
 }
 
 async function fetchClusters() {

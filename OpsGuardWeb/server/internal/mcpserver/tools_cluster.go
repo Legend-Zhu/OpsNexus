@@ -22,6 +22,26 @@ type clusterOut struct {
 	Desc     string `json:"desc,omitempty"`
 	LastSeen string `json:"last_seen,omitempty"`
 	Err      string `json:"err,omitempty"`
+	// MCPAccess 该集群经管理端 MCP 暴露的能力档（off|read|write|exec）。
+	// 决定该集群的集群类工具是否可用；配置在集群详情 → MCP 能力。
+	MCPAccess string `json:"mcp_access,omitempty"`
+}
+
+// mcpAccessOf 集群记录的档位名（无配置 = 默认 write）。
+func mcpAccessOf(c *store.Cluster) string {
+	if c.MCPAccess == nil {
+		return string(store.MCPTierWrite)
+	}
+	return string(store.NormalizeMCPTier(c.MCPAccess.Tier))
+}
+
+// mcpAccessIn cluster_update 的 mcp_access 入参 → 存储对象：空 = nil（保持
+// 现状，不修改）；非空 = 显式设置档位（合法性交 service.Validate）。
+func mcpAccessIn(tier string) *store.ClusterMCPAccess {
+	if tier == "" {
+		return nil
+	}
+	return &store.ClusterMCPAccess{Tier: tier}
 }
 
 type clusterListOut struct {
@@ -53,6 +73,9 @@ type clusterUpdateIn struct {
 	Token         string `json:"token,omitempty" description:"New bearer token (empty = keep existing)"`
 	Project       string `json:"project,omitempty" description:"New project name/id (empty string clears membership; use - to keep)"`
 	Desc          string `json:"desc,omitempty" description:"New description (empty = keep)"`
+	// MCPAccess 该集群经管理端 MCP 暴露的能力档：off|read|write|exec。
+	// 空 = 保持现状。exec 需显式设为 exec 才允许 service_exec/node_exec。
+	MCPAccess string `json:"mcp_access,omitempty" description:"MCP capability tier for this cluster: off|read|write|exec (empty = keep). Set exec to allow service_exec/node_exec on it."`
 }
 
 type clusterRemoveIn struct {
@@ -75,7 +98,7 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 	// cluster_list
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "cluster_list",
-		Description: "List managed clusters with online/offline status. Every cluster-scoped tool needs a cluster name from here.",
+		Description: "List managed clusters with online/offline status and each cluster's MCP access tier (off|read|write|exec). Every cluster-scoped tool needs a cluster name from here. A cluster whose tier is \"off\" exposes no cluster capability to MCP.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterListIn) (*mcp.CallToolResult, clusterListOut, error) {
 		items, err := h.deps.Clusters.List(ctx)
 		if err != nil {
@@ -94,37 +117,41 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 				continue
 			}
 			out = append(out, clusterOut{
-				Name:     c.Name,
-				Status:   string(c.Status),
-				Project:  c.ProjectID,
-				Desc:     c.Desc,
-				LastSeen: formatTime(c.LastSeen),
-				Err:      c.Err,
+				Name:      c.Name,
+				Status:    string(c.Status),
+				Project:   c.ProjectID,
+				Desc:      c.Desc,
+				LastSeen:  formatTime(c.LastSeen),
+				Err:       c.Err,
+				MCPAccess: mcpAccessOf(c),
 			})
 		}
 		return nil, clusterListOut{Items: out,
-				Hint: "use these names as the cluster parameter of service_*/node_*/probe_* tools"},
+				Hint: "use these names as the cluster parameter of service_*/node_*/probe_* tools; mcp_access shows the cluster's MCP capability tier"},
 			nil
 	})
 
 	// cluster_get
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "cluster_get",
-		Description: "Get one cluster with live health probe result (may be slow: probes the worker).",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterNameIn) (*mcp.CallToolResult, clusterOut, error) {
-		c, err := h.deps.Clusters.Get(ctx, in.Name)
-		if err != nil {
-			return nil, clusterOut{}, err
-		}
-		return nil, clusterOut{
-			Name:     c.Name,
-			Status:   string(c.Status),
-			Project:  c.ProjectID,
-			Desc:     c.Desc,
-			LastSeen: formatTime(c.LastSeen),
-			Err:      c.Err,
-		}, nil
-	})
+		Description: "Get one cluster with live health probe result (may be slow: probes the worker) and its MCP access tier.",
+	}, readCluster(h, "cluster_get",
+		func(in clusterNameIn) string { return in.Name },
+		func(ctx context.Context, in clusterNameIn) (clusterOut, error) {
+			c, err := h.deps.Clusters.Get(ctx, in.Name)
+			if err != nil {
+				return clusterOut{}, err
+			}
+			return clusterOut{
+				Name:      c.Name,
+				Status:    string(c.Status),
+				Project:   c.ProjectID,
+				Desc:      c.Desc,
+				LastSeen:  formatTime(c.LastSeen),
+				Err:       c.Err,
+				MCPAccess: mcpAccessOf(c),
+			}, nil
+		}))
 
 	// cluster_add（纳管）
 	mcp.AddTool(s, &mcp.Tool{
@@ -162,16 +189,16 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 				return clusterOut{}, err
 			}
 			return clusterOut{Name: c.Name, Status: string(c.Status), Project: c.ProjectID,
-				Desc: c.Desc, LastSeen: formatTime(c.LastSeen)}, nil
+				Desc: c.Desc, LastSeen: formatTime(c.LastSeen), MCPAccess: mcpAccessOf(c)}, nil
 		}))
 
 	// cluster_update
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "cluster_update",
-		Description: "Update cluster endpoint/description. Empty fields keep existing values (token included). Pass project=\"\" to detach from its project.",
+		Description: "Update cluster endpoint/description/MCP access tier. Empty fields keep existing values (token included). Pass project=\"\" to detach from its project. mcp_access sets the cluster's MCP capability tier (off|read|write|exec) — exec must be set explicitly to allow service_exec/node_exec on it.",
 	}, audited(h, "cluster_update",
 		func(in clusterUpdateIn) map[string]string {
-			return map[string]string{"name": in.Name, "worker_url": in.WorkerURL, "worker_http_url": in.WorkerHTTPURL}
+			return map[string]string{"name": in.Name, "worker_url": in.WorkerURL, "worker_http_url": in.WorkerHTTPURL, "mcp_access": in.MCPAccess}
 		},
 		func(ctx context.Context, in clusterUpdateIn) (clusterOut, error) {
 			if in.WorkerURL != "" {
@@ -206,12 +233,13 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 				Token:         in.Token,
 				ProjectID:     projectID,
 				Desc:          in.Desc,
+				MCPAccess:     mcpAccessIn(in.MCPAccess),
 			})
 			if err != nil {
 				return clusterOut{}, err
 			}
 			return clusterOut{Name: c.Name, Status: string(c.Status), Project: c.ProjectID,
-				Desc: c.Desc, LastSeen: formatTime(c.LastSeen)}, nil
+				Desc: c.Desc, LastSeen: formatTime(c.LastSeen), MCPAccess: mcpAccessOf(c)}, nil
 		}))
 
 	// cluster_remove
@@ -248,33 +276,35 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "cluster_events",
 		Description: "Query aggregated monitor events ingested from the cluster (server-side store, includes recovery events). For the live worker-side raw queue use it via investigation; this is the alerting-grade view.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterEventsIn) (*mcp.CallToolResult, clusterEventsOut, error) {
-		cli, err := h.workerClient(in.Name)
-		if err != nil {
-			return nil, clusterEventsOut{}, err
-		}
-		limit := in.Limit
-		if limit <= 0 {
-			limit = 20
-		}
-		if limit > 100 {
-			limit = 100
-		}
-		raw, err := cli.Events(ctx, in.Service, in.Type, 0, limit)
-		if err != nil {
-			return nil, clusterEventsOut{}, err
-		}
-		var out clusterEventsOut
-		if len(raw) > 0 && string(raw) != "null" {
-			if err := json.Unmarshal(raw, &out.Items); err != nil {
-				return nil, clusterEventsOut{}, fmt.Errorf("decode events: %w", err)
+	}, readCluster(h, "cluster_events",
+		func(in clusterEventsIn) string { return in.Name },
+		func(ctx context.Context, in clusterEventsIn) (clusterEventsOut, error) {
+			cli, err := h.workerClient(in.Name)
+			if err != nil {
+				return clusterEventsOut{}, err
 			}
-		}
-		if out.Items == nil {
-			out.Items = []store.IngestEvent{}
-		}
-		return nil, out, nil
-	})
+			limit := in.Limit
+			if limit <= 0 {
+				limit = 20
+			}
+			if limit > 100 {
+				limit = 100
+			}
+			raw, err := cli.Events(ctx, in.Service, in.Type, 0, limit)
+			if err != nil {
+				return clusterEventsOut{}, err
+			}
+			var out clusterEventsOut
+			if len(raw) > 0 && string(raw) != "null" {
+				if err := json.Unmarshal(raw, &out.Items); err != nil {
+					return clusterEventsOut{}, fmt.Errorf("decode events: %w", err)
+				}
+			}
+			if out.Items == nil {
+				out.Items = []store.IngestEvent{}
+			}
+			return out, nil
+		}))
 }
 
 // resolveProjectID 项目名或 id → id。名字大小写敏感精确匹配，其次按 id。

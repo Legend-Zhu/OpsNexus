@@ -32,6 +32,9 @@ type addClusterRequest struct {
 	Inventory     *store.InventoryConfig `json:"inventory,omitempty"`
 	// NodeMonitoring 宿主机资源阈值（集群级）；nil = 不修改现有配置。
 	NodeMonitoring *store.NodeMonitoring `json:"nodeMonitoring,omitempty"`
+	// MCPAccess 该集群经管理端 MCP 暴露的能力档（集群级）；
+	// nil = 不修改现有配置（新建时 nil = 默认 write）。
+	MCPAccess *store.ClusterMCPAccess `json:"mcpAccess,omitempty"`
 }
 
 // ListClusters godoc: GET /api/v1/clusters
@@ -96,6 +99,7 @@ func (h *Handlers) AddCluster(c *gin.Context) {
 		Desc:           req.Desc,
 		Inventory:      req.Inventory,
 		NodeMonitoring: req.NodeMonitoring,
+		MCPAccess:      req.MCPAccess,
 	})
 	if err != nil {
 		var pf cluster.ErrProbeFailed
@@ -132,6 +136,7 @@ func (h *Handlers) UpdateCluster(c *gin.Context) {
 		Desc:           req.Desc,
 		Inventory:      req.Inventory,
 		NodeMonitoring: req.NodeMonitoring,
+		MCPAccess:      req.MCPAccess,
 	})
 	if err != nil {
 		var nf cluster.ErrNotFound

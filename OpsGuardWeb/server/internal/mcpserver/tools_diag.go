@@ -117,176 +117,188 @@ func (h *Handler) registerDiagTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "node_list",
 		Description: "List swarm nodes of a cluster: role, state, reachability, CPU/mem totals.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterIn) (*mcp.CallToolResult, nodeListOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, nodeListOut{}, err
-		}
-		nodes, err := cli.ListNodes(ctx)
-		if err != nil {
-			return nil, nodeListOut{}, err
-		}
-		if nodes == nil {
-			nodes = []workerproxy.Node{}
-		}
-		return nil, nodeListOut{Items: nodes}, nil
-	})
+	}, readCluster(h, "node_list",
+		func(in clusterIn) string { return in.Cluster },
+		func(ctx context.Context, in clusterIn) (nodeListOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return nodeListOut{}, err
+			}
+			nodes, err := cli.ListNodes(ctx)
+			if err != nil {
+				return nodeListOut{}, err
+			}
+			if nodes == nil {
+				nodes = []workerproxy.Node{}
+			}
+			return nodeListOut{Items: nodes}, nil
+		}))
 
 	// node_stats
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "node_stats",
 		Description: "Per-container CPU/mem usage from the worker manager's view (same data as the platform cluster metrics page). Key evidence for OOM / CPU throttling; node breakdown via node_list.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterIn) (*mcp.CallToolResult, nodeStatsOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, nodeStatsOut{}, err
-		}
-		stats, err := cli.NodeStats(ctx)
-		if err != nil {
-			return nil, nodeStatsOut{}, err
-		}
-		if stats.Containers == nil {
-			stats.Containers = []workerproxy.ContainerStat{}
-		}
-		return nil, nodeStatsOut{Node: stats.Node, Containers: stats.Containers}, nil
-	})
+	}, readCluster(h, "node_stats",
+		func(in clusterIn) string { return in.Cluster },
+		func(ctx context.Context, in clusterIn) (nodeStatsOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return nodeStatsOut{}, err
+			}
+			stats, err := cli.NodeStats(ctx)
+			if err != nil {
+				return nodeStatsOut{}, err
+			}
+			if stats.Containers == nil {
+				stats.Containers = []workerproxy.ContainerStat{}
+			}
+			return nodeStatsOut{Node: stats.Node, Containers: stats.Containers}, nil
+		}))
 
 	// probe_port
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "probe_port",
 		Description: "One-shot TCP dial from inside the cluster network. Locates where connectivity breaks: service-internal → cross-node → ingress.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in probePortIn) (*mcp.CallToolResult, probePortOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, probePortOut{}, err
-		}
-		nodeID := in.Node
-		if nodeID != "" {
-			if nodeID, err = h.resolveNodeID(ctx, cli, nodeID); err != nil {
-				return nil, probePortOut{}, err
+	}, readCluster(h, "probe_port",
+		func(in probePortIn) string { return in.Cluster },
+		func(ctx context.Context, in probePortIn) (probePortOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return probePortOut{}, err
 			}
-		}
-		r, err := cli.CheckPort(ctx, nodeID, in.Host, in.Port, "")
-		if err != nil {
-			return nil, probePortOut{}, err
-		}
-		out := probePortOut{Node: r.Node, Host: r.Host, Port: r.Port, OK: r.OK,
-			LatencyMS: r.LatencyMS, Error: r.Error}
-		if !out.OK {
-			out.Hint = "compare with another node (probe_port node=...) to tell service-down from network-partition; cross-check service_get replica state"
-		}
-		return nil, out, nil
-	})
+			nodeID := in.Node
+			if nodeID != "" {
+				if nodeID, err = h.resolveNodeID(ctx, cli, nodeID); err != nil {
+					return probePortOut{}, err
+				}
+			}
+			r, err := cli.CheckPort(ctx, nodeID, in.Host, in.Port, "")
+			if err != nil {
+				return probePortOut{}, err
+			}
+			out := probePortOut{Node: r.Node, Host: r.Host, Port: r.Port, OK: r.OK,
+				LatencyMS: r.LatencyMS, Error: r.Error}
+			if !out.OK {
+				out.Hint = "compare with another node (probe_port node=...) to tell service-down from network-partition; cross-check service_get replica state"
+			}
+			return out, nil
+		}))
 
 	// probe_http
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "probe_http",
 		Description: "One-shot HTTP request from inside the cluster network (status/latency/expected-status matching). Use for 5xx / timeout reproduction.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in probeHTTPIn) (*mcp.CallToolResult, probeHTTPOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, probeHTTPOut{}, err
-		}
-		nodeID := in.Node
-		if nodeID != "" {
-			if nodeID, err = h.resolveNodeID(ctx, cli, nodeID); err != nil {
-				return nil, probeHTTPOut{}, err
+	}, readCluster(h, "probe_http",
+		func(in probeHTTPIn) string { return in.Cluster },
+		func(ctx context.Context, in probeHTTPIn) (probeHTTPOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return probeHTTPOut{}, err
 			}
-		}
-		timeout := ""
-		if in.TimeoutSec > 0 {
-			timeout = fmt.Sprintf("%ds", in.TimeoutSec)
-		}
-		r, err := cli.CheckHTTP(ctx, nodeID, workerproxy.HTTPCheckRequest{
-			URL: in.URL, Method: in.Method, Headers: in.Headers,
-			ExpectedStatus: in.ExpectStatus, Timeout: timeout,
-		})
-		if err != nil {
-			return nil, probeHTTPOut{}, err
-		}
-		out := probeHTTPOut{Node: r.Node, URL: r.URL, OK: r.OK, Status: r.Status,
-			LatencyMS: r.LatencyMS, Error: r.Error}
-		if !out.OK {
-			out.Hint = "check service_logs for the same timestamp; try another node to isolate network vs service"
-		}
-		return nil, out, nil
-	})
+			nodeID := in.Node
+			if nodeID != "" {
+				if nodeID, err = h.resolveNodeID(ctx, cli, nodeID); err != nil {
+					return probeHTTPOut{}, err
+				}
+			}
+			timeout := ""
+			if in.TimeoutSec > 0 {
+				timeout = fmt.Sprintf("%ds", in.TimeoutSec)
+			}
+			r, err := cli.CheckHTTP(ctx, nodeID, workerproxy.HTTPCheckRequest{
+				URL: in.URL, Method: in.Method, Headers: in.Headers,
+				ExpectedStatus: in.ExpectStatus, Timeout: timeout,
+			})
+			if err != nil {
+				return probeHTTPOut{}, err
+			}
+			out := probeHTTPOut{Node: r.Node, URL: r.URL, OK: r.OK, Status: r.Status,
+				LatencyMS: r.LatencyMS, Error: r.Error}
+			if !out.OK {
+				out.Hint = "check service_logs for the same timestamp; try another node to isolate network vs service"
+			}
+			return out, nil
+		}))
 
 	// probe_flow
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "probe_flow",
 		Description: "Multi-step HTTP transaction probe from inside the cluster (login → call → verify, with variable extraction between steps). Each step fails fast; the failing step name and error are returned.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in probeFlowIn) (*mcp.CallToolResult, probeFlowOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, probeFlowOut{}, err
-		}
-		nodeID := in.Node
-		if nodeID != "" {
-			if nodeID, err = h.resolveNodeID(ctx, cli, nodeID); err != nil {
-				return nil, probeFlowOut{}, err
+	}, readCluster(h, "probe_flow",
+		func(in probeFlowIn) string { return in.Cluster },
+		func(ctx context.Context, in probeFlowIn) (probeFlowOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return probeFlowOut{}, err
 			}
-		}
-		if len(in.Steps) == 0 {
-			return nil, probeFlowOut{}, fmt.Errorf("steps is required (1-10 steps)")
-		}
-		steps := make([]workerproxy.FlowStep, 0, len(in.Steps))
-		for _, st := range in.Steps {
-			steps = append(steps, workerproxy.FlowStep{
-				Name: st.Name, URL: st.URL, Method: st.Method, Headers: st.Headers,
-				Body: st.Body, ExpectStatus: st.ExpectStatus, ExpectBody: st.ExpectBody,
-				Extract: st.Extract,
-			})
-		}
-		r, err := cli.CheckFlow(ctx, nodeID, workerproxy.FlowCheckRequest{Steps: steps, Vars: in.Vars, Timeout: in.Timeout})
-		if err != nil {
-			return nil, probeFlowOut{}, err
-		}
-		out := probeFlowOut{
-			Node: r.Node, OK: r.OK, FailedStep: r.FailedStep,
-			Steps: make([]probeFlowStepOut, 0, len(r.Steps)),
-		}
-		for _, st := range r.Steps {
-			out.Steps = append(out.Steps, probeFlowStepOut{
-				Name: st.Name, OK: st.OK, Status: st.Status,
-				LatencyMS: st.LatencyMS, Extracted: st.Extracted, Error: st.Error,
-			})
-		}
-		if !out.OK {
-			out.Hint = "inspect the failed step (status/error); service_logs of the upstream service for the same timestamp usually explains it"
-		}
-		return nil, out, nil
-	})
+			nodeID := in.Node
+			if nodeID != "" {
+				if nodeID, err = h.resolveNodeID(ctx, cli, nodeID); err != nil {
+					return probeFlowOut{}, err
+				}
+			}
+			if len(in.Steps) == 0 {
+				return probeFlowOut{}, fmt.Errorf("steps is required (1-10 steps)")
+			}
+			steps := make([]workerproxy.FlowStep, 0, len(in.Steps))
+			for _, st := range in.Steps {
+				steps = append(steps, workerproxy.FlowStep{
+					Name: st.Name, URL: st.URL, Method: st.Method, Headers: st.Headers,
+					Body: st.Body, ExpectStatus: st.ExpectStatus, ExpectBody: st.ExpectBody,
+					Extract: st.Extract,
+				})
+			}
+			r, err := cli.CheckFlow(ctx, nodeID, workerproxy.FlowCheckRequest{Steps: steps, Vars: in.Vars, Timeout: in.Timeout})
+			if err != nil {
+				return probeFlowOut{}, err
+			}
+			out := probeFlowOut{
+				Node: r.Node, OK: r.OK, FailedStep: r.FailedStep,
+				Steps: make([]probeFlowStepOut, 0, len(r.Steps)),
+			}
+			for _, st := range r.Steps {
+				out.Steps = append(out.Steps, probeFlowStepOut{
+					Name: st.Name, OK: st.OK, Status: st.Status,
+					LatencyMS: st.LatencyMS, Extracted: st.Extracted, Error: st.Error,
+				})
+			}
+			if !out.OK {
+				out.Hint = "inspect the failed step (status/error); service_logs of the upstream service for the same timestamp usually explains it"
+			}
+			return out, nil
+		}))
 
 	// node_processes
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "node_processes",
 		Description: "List host processes of a node (pid/name/cpu/mem), for finding port listeners or resource hogs outside containers.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in nodeProcessesIn) (*mcp.CallToolResult, nodeProcessesOut, error) {
-		cli, err := h.workerClient(in.Cluster)
-		if err != nil {
-			return nil, nodeProcessesOut{}, err
-		}
-		nodeID, err := h.resolveNodeID(ctx, cli, in.Node)
-		if err != nil {
-			return nil, nodeProcessesOut{}, err
-		}
-		limit := in.Limit
-		if limit <= 0 {
-			limit = 100
-		}
-		if limit > 500 {
-			limit = 500
-		}
-		resp, err := cli.ListProcesses(ctx, nodeID, in.Top, limit, in.Filter)
-		if err != nil {
-			return nil, nodeProcessesOut{}, err
-		}
-		if resp.Processes == nil {
-			resp.Processes = []workerproxy.Process{}
-		}
-		return nil, nodeProcessesOut{Node: resp.Node, Total: resp.Total, Processes: resp.Processes}, nil
-	})
+	}, readCluster(h, "node_processes",
+		func(in nodeProcessesIn) string { return in.Cluster },
+		func(ctx context.Context, in nodeProcessesIn) (nodeProcessesOut, error) {
+			cli, err := h.workerClient(in.Cluster)
+			if err != nil {
+				return nodeProcessesOut{}, err
+			}
+			nodeID, err := h.resolveNodeID(ctx, cli, in.Node)
+			if err != nil {
+				return nodeProcessesOut{}, err
+			}
+			limit := in.Limit
+			if limit <= 0 {
+				limit = 100
+			}
+			if limit > 500 {
+				limit = 500
+			}
+			resp, err := cli.ListProcesses(ctx, nodeID, in.Top, limit, in.Filter)
+			if err != nil {
+				return nodeProcessesOut{}, err
+			}
+			if resp.Processes == nil {
+				resp.Processes = []workerproxy.Process{}
+			}
+			return nodeProcessesOut{Node: resp.Node, Total: resp.Total, Processes: resp.Processes}, nil
+		}))
 }
 
 // resolveNodeID hostname/id → swarm node id（CheckPort/CheckHTTP/NodeStatsOn

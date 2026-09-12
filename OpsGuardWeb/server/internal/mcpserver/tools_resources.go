@@ -33,7 +33,7 @@ func (h *Handler) registerResources(s *mcp.Server) {
 	s.AddResource(&mcp.Resource{
 		URI:         "opsguard://clusters",
 		Name:        "Clusters",
-		Description: "Managed clusters with online/offline status, project and description",
+		Description: "Managed clusters with online/offline status, MCP access tier (off|read|write|exec), project and description",
 		MIMEType:    "application/json",
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		items, err := h.deps.Clusters.List(ctx)
@@ -41,15 +41,16 @@ func (h *Handler) registerResources(s *mcp.Server) {
 			return nil, err
 		}
 		type clusterRow struct {
-			Name    string `json:"name"`
-			Status  string `json:"status"`
-			Project string `json:"project,omitempty"`
-			Desc    string `json:"desc,omitempty"`
+			Name      string `json:"name"`
+			Status    string `json:"status"`
+			Project   string `json:"project,omitempty"`
+			Desc      string `json:"desc,omitempty"`
+			MCPAccess string `json:"mcp_access,omitempty"`
 		}
 		rows := make([]clusterRow, 0, len(items))
 		for _, c := range items {
 			rows = append(rows, clusterRow{Name: c.Name, Status: string(c.Status),
-				Project: c.ProjectID, Desc: c.Desc})
+				Project: c.ProjectID, Desc: c.Desc, MCPAccess: mcpAccessOf(c)})
 		}
 		return textResult(req, rows), nil
 	})
@@ -70,6 +71,9 @@ func (h *Handler) registerResources(s *mcp.Server) {
 		name := strings.TrimSuffix(strings.TrimPrefix(uri, prefix), suffix)
 		if name == "" {
 			return nil, fmt.Errorf("missing cluster name in URI %q", uri)
+		}
+		if err := h.clusterGuard(name, tierRead, "resource opsguard://clusters/{name}/services"); err != nil {
+			return nil, err
 		}
 		cli, err := h.workerClient(name)
 		if err != nil {
@@ -105,6 +109,10 @@ func (h *Handler) registerResources(s *mcp.Server) {
 		}
 		rows := make([]alertRow, 0, len(alerts))
 		for _, a := range alerts {
+			// 隐藏 off 档集群的告警（该集群能力整体不对 MCP 暴露）。
+			if h.tierForFilter(a.Cluster) < tierRead {
+				continue
+			}
 			rows = append(rows, alertRow{ID: a.ID, Cluster: a.Cluster, Service: a.Service,
 				Type: string(a.Type), Level: string(a.Level), Title: a.Title,
 				Count: a.Count, LastTS: formatTime(a.LastTS)})

@@ -1,9 +1,11 @@
 # 管理端 MCP Server 设计方案（自然语言运维入口）
 
-> 版本：v0.5（终稿）
-> 日期：2026-09-07（v0.1 设计；同日 P1 + P2 + P3 全部实现落地）
-> 状态：**已完成**——60 工具 + 5 resources + RFC 9728 元数据 + IdP token 回退接入 + exec 三重防护 + CIDR 白名单 + 运营页；全链路冒烟测试守护
-> 关联：`docs/管理端MCP-使用手册.md`（**使用/运维手册**）、`Worker/internal/mcp/`（Worker MCP Server 先例，20 工具）、《AiNexus-Skill与MCP-设计方案.md》（**客户端**侧 MCP 管理，本方案的镜像篇）、《OpsGuard-系统技术总览.md》§5.4（MCP 双向使用）
+> 版本：v0.6（P4 集群能力管理设计）
+> 日期：2026-09-07（v0.1 设计；同日 P1 + P2 + P3 全部实现落地；P4 方案定稿，见《管理端MCP-集群能力管理方案.md》）
+> 状态：**P1–P3 已完成**——65 工具 + 5 resources + RFC 9728 元数据 + IdP token 回退接入 + exec 透传 + CIDR 白名单 + 运营页；**P4 集群能力管理已实现**
+> 关联：`docs/管理端MCP-使用手册.md`（**使用/运维手册**）、`docs/管理端MCP-集群能力管理方案.md`（**P4 集群能力管理方案（定稿）**）、`Worker/internal/mcp/`（Worker MCP Server 先例，20 工具）、《AiNexus-Skill与MCP-设计方案.md》（**客户端**侧 MCP 管理，本方案的镜像篇）、《OpsGuard-系统技术总览.md》§5.4（MCP 双向使用）
+>
+> 变更（v0.6）：exec 的全局开关 `mcp.exec_enabled` **废弃**，改由目标集群的 MCP 能力档（`off/read/write/exec`）决定；新增集群维度的能力管理（详见 §7.5 与专文）。
 
 ### 附：P1 实现落点（与设计条目对照）
 
@@ -42,6 +44,18 @@
 | worker_url CIDR 白名单（add/update 校验；非法网段配置报错不放行） | `allowlist.go checkClusterURLAllowed` |
 | MCP resources（只读视图：集群/活跃告警/巡检/镜像 + 集群服务模板） | `tools_resources.go`（go-sdk AddResource/AddResourceTemplate，与 Worker resources 同构） |
 | OAuth 2.1 / RFC 9728 | `oauth.go`（Metadata 元数据端点 + authenticateAny 回退链 + IdPTokenValidator 接口）；`idp/endpoints.go ValidateAccessToken`（导出校验：验签+iss/exp+吊销）；`cmd/server/main.go` idpValidatorAdapter 装配；`router.go` 挂 `/.well-known/oauth-protected-resource`（公开） |
+
+### 附：P4 实现落点（集群能力管理，**已实现**）
+
+| 设计条目 | 计划落点 |
+|---|---|
+| 集群能力档 `ClusterMCPAccess{Tier}`（off/read/write/exec） | `store/cluster.go`（新增类型 + `Cluster.MCPAccess` 字段 + `Validate`） |
+| 集群接入/编辑透传（nil = 保持现状） | `cluster/service.go`（`Add`/`Update`）、`api/cluster.go`（`addClusterRequest.mcpAccess`） |
+| 档位守卫 + 三个注册包装器（读/写/exec） | `mcpserver/captier.go`（`parseTier` / `clusterTier` / `clusterGuard` / `readCluster` / `auditedCluster` / `execCluster`） |
+| 工具注册改造（集群类约 35 处）+ `exec_enabled` 去全局检查 | `tools_*.go`；`tools_exec.go` 的 `execGuard` 保留 scope 检查、移除全局开关判定 |
+| 档位可见性（助手自我诊断） | `cluster_list`/`cluster_get` 输出 `mcp_access`；`tools_resources.go` 的 `opsguard://clusters`；`serverInstructions` 补一句 |
+| 前端：集群详情「MCP 能力」卡片 + 列表档位列 + MCP 接入页引导 | `views/clusters/Detail.vue`、`views/clusters/Index.vue`、`views/system/McpAccess.vue`、`types/index.ts` |
+| 配置废弃标注 | `configs/config.yaml`、`deploy/config.docker.yaml` 的 `exec_enabled` 注释标 deprecated |
 
 ---
 
@@ -104,7 +118,7 @@
 1. 不做 MCP Resources / Prompts 的完整能力面（外部助手以 tools 为主，resources 仅 P3 点缀）。
 2. 不做 OAuth 2.1 动态客户端流程（P1 静态 token；内嵌 IdP 的 OAuth 路径留 P3，与 Worker 的 RFC 9728 演进对齐）。
 3. 不暴露容器/宿主机 exec（P1 明确排除，见 7.4；P2 以独立 `exec` scope 受控引入）。
-4. 不做工具级细粒度授权（scope 只到 read/write/exec 三档；按工具开白名单是 P3 以后的事）。
+4. 不做工具级细粒度授权（scope 只到 read/write/exec 三档；**P4 新增集群维度的单档位能力管理 `off/read/write/exec`，仍是「档位」不是「单工具白名单」**，见 §7.5 与《管理端MCP-集群能力管理方案.md》）。
 5. 不替代 REST API——REST 仍是唯一权威接口面，MCP 是它的自然语言皮肤。
 
 ---
@@ -215,6 +229,7 @@ type Token struct {
 - **校验**：`Authorization: Bearer <secret>`，对全部启用 token 做 SHA-256 后常数时间比较（`subtle.ConstantTimeCompare`，镜像 Worker authz）；命中后把 `actor = name@clientIP` 注入 context（审计与告警 ack 的 `AckedBy` 都用它）。
 - **scope 执行**：工具注册时声明所需 scope（读工具 `read`、写工具 `write`），中间件在 `tools/call` 前检查；read token 调写工具返回明确错误文本（"token 'viewer' is read-only; tool 'service_deploy' requires write scope"），助手能向用户解释原因。
 - **来源**：P1 从 `config.yaml` 静态加载（种子），P2 增加管理 API + LevelDB（`settings/mcp_tokens`）运行时增删改，静态种子与运行时表合并（静态为底、运行时可覆盖/禁用）。
+- **两个正交维度（P4）**：scope 回答「**谁**能调」；集群能力档（§7.5）回答「**某集群的什么能力**能经 MCP 暴露」。二者独立，最终放行 = scope ∩ 集群档。exec 不再有全局开关，仅由集群档 `exec` 决定。
 
 ```yaml
 # configs/config.yaml
@@ -403,13 +418,34 @@ alert_list ──▶ alert_get（事件时间线）
 - **并发护栏**：委托排查占网关推理资源，信号量限并发（默认 4，`mcp.max_investigations` 可配），超限返回"排队中请稍后"而非静默堆积。
 - **分工边界**：AiNexus 只做集群侧取证与结论，不改代码不发版；处置动作（restart/scale/update）仍由本机 agent 经管理端工具显式执行——职责清晰、全程可审计。
 
-### 7.4 exec 透传（**已随 P3 落地**，三重防护）
+### 7.4 exec 透传（P3 落地；**P4 起开关语义下沉为集群档**）
 
 Worker 的 `exec_in_container` / `exec_host_command` 是最高危能力。管理端透传方案（`tools_exec.go` 的 `service_exec` / `node_exec`）：
 
-1. **配置开关**：`mcp.exec_enabled`（默认 false——关着时连 exec token 也被拒，错误信息指向配置项）；
-2. **独立 exec scope**：token scope 三档化 `read < write < exec`，exec 工具要求 scope=exec（write/read 拒绝并给出解释性错误）；
+1. **集群能力档（P4 取代原全局开关）**：exec 是否可用，由**目标集群**的 MCP 能力档（§7.5）决定——集群档为 `exec` 才放行；原 `mcp.exec_enabled` 全局开关**废弃**（字段保留解析但不参与判定）。
+2. **独立 exec scope**：token scope 三档化 `read < write < exec`，exec 工具要求 scope=exec（write/read 拒绝并给出解释性错误）。
 3. **链路与约束不变**：管理端 →（进程内 MCP 客户端，复用网关的集群连接池 `Manager.CallServerTool`）→ 目标集群 Worker /mcp → 节点执行，**Worker 侧 commandPolicy 黑白名单与超时仍然生效**；命令原文入审计（`service_exec`/`node_exec` 审计摘要含命令）；`node_exec` 强制显式传 node（杜绝误 fan-out 全部节点）；结果 128KB 截断。
+
+### 7.5 集群能力档（**P4 待实现**）
+
+**问题**：原权限只有「平台全局」与「消费者（token）」两个维度，没有「按目标集群」的维度——管理员无法回答「经 OpsGuard MCP，这个集群能做哪些事、哪些被禁」，也无法给生产/测试集群区别放权。
+
+**方案**：每个集群记录带一个 MCP 能力档（`store.Cluster.MCPAccess`），四档递增包含：
+
+| 档 | 允许的集群类工具 |
+|---|---|
+| `off` | 无（`cluster_list`/`cluster_get` 仍可见该集群及其档位） |
+| `read` | 查询/日志/指标/进程/拨测/告警读取/排查/漂移读取 |
+| `write` | read + 部署/更新/扩缩/重启/删除/adopt/纳管增删/告警规则处置 |
+| `exec` | write + `service_exec`/`node_exec` |
+
+- **默认档 `write`**：存量与新建集群无 `mcpAccess` 时视为 `write`（除 exec 外行为与现状一致，平滑迁移；exec 改为需集群显式开启）。
+- **判定点**：`mcpserver/captier.go` 的 `clusterTier` / `clusterGuard`，配合 `readCluster` / `auditedCluster` / `execCluster` 三个注册包装器，对集群类工具按档位拦截；拒绝文案指向「集群详情 → MCP 能力」。
+- **放行矩阵**：最终可用 = token scope ∩ 集群档（例如 write token 打 `read` 档集群只能读；exec token 打 `write` 档集群不能 exec）。
+- **可见性**：`cluster_list`/`cluster_get` 输出与 `opsguard://clusters` 资源附 `mcp_access`，助手可自我诊断；`off` 档集群保留可见（否则无法解释）。
+- **边界**：`alert_get/ack/recover` 入参无 cluster，先加载 alert 再按其 `alert.Cluster` 守卫；`alert_list` 空 cluster 时对返回集按 `off` 过滤。
+
+完整设计（工具→档位映射表、边界特例、迁移、测试）见专文《管理端MCP-集群能力管理方案.md》。
 
 ---
 
@@ -418,8 +454,8 @@ Worker 的 `exec_in_container` / `exec_host_command` 是最高危能力。管理
 | 面 | 措施 |
 |---|---|
 | 鉴权 | 命名 token、SHA-256 摘要入库、常数时间比较；平台无认证时 MCP 仍强制鉴权（4.1 硬性规则） |
-| 授权 | read/write scope 工具级声明 + 中间件统一执行；错误文本可解释 |
-| 破坏性操作 | `confirm=true` 双保险（cluster_remove / project_delete / service_remove / service_scale→0 / image_delete），confirm 缺失时错误文案**必须向助手说清影响面**（如"该集群下有 N 个服务"），由助手转述用户确认 |
+| 授权 | 双维度：token scope（谁）× 集群能力档（§7.5，某集群的什么能力）；工具注册时经包装器统一执行；错误文本可解释并指向配置入口 |
+| 破坏性操作 | `confirm=true` 双保险（cluster_remove / project_delete / service_remove / service_scale→0 / image_delete / patrol_delete / alertrule_delete / inventory_remove），confirm 缺失时错误文案**必须向助手说清影响面**（如"该集群下有 N 个服务"），由助手转述用户确认 |
 | 审计 | 写工具全部落 `mcp_audit`（LevelDB，结构见 §九）+ slog；读工具仅 slog（对齐 Worker"只读探测不审计"的口径） |
 | SSRF 面 | `cluster_add.worker_url`/`worker_http_url` 任意内网 URL 的探测（gRPC Self + HTTP /healthz）可被用作内网端口扫描——缓解：write scope 门槛 + 审计记录 + （P3 可选）worker_url/worker_http_url CIDR 白名单（两个端点都校验）；残余风险记录在案 |
 | 体积防线 | 工具结果 128KB 头尾保留截断（复用 ainexus mcp_tool 截断策略）；logs tail≤1000、events limit≤100、build 日志尾部≤200 行；investigation question ≤8KB；构建包不经 MCP 协议传输（票据直传，见 §六） |
@@ -451,7 +487,7 @@ type MCPAudit struct {
 
 ---
 
-## 十、前端设计（**已随 P2 落地**）
+## 十、前端设计（**P2 落地 token 页；P4 增集群能力管理**）
 
 系统设置新增 **「MCP 接入」** tab（admin 可见，与「AI 排查网关」「身份提供者」并列）：
 
@@ -461,6 +497,14 @@ type MCPAudit struct {
 
 实现：`web/src/views/system/McpAccess.vue`。
 
+**P4 集群能力管理**（**两个体系不合并**——凭据体系留在此页，能力体系落在集群维度）：
+
+- **集群详情 → 「MCP 能力」卡片**：档位单选 `off/read/write/exec`，附各档允许的工具类别说明；保存走 `PUT /api/v1/clusters/:name` 的 `mcpAccess`（复刻现有 `nodeMon` 保存范式）。
+- **集群列表 → 「MCP 能力」列**：标签展示各集群档位，一眼看清全量暴露面。
+- **MCP 接入页**：仅加一行引导（「exec 与集群能力档按集群配置，见 集群 → 详情 → MCP 能力」），不在此页配置能力。
+
+实现：`views/clusters/Detail.vue`、`views/clusters/Index.vue`、`views/system/McpAccess.vue`、`types/index.ts`。
+
 ---
 
 ## 十一、测试要点
@@ -468,7 +512,8 @@ type MCPAudit struct {
 | 类别 | 用例 |
 |---|---|
 | 鉴权 | 无 token/错 token 401；read token 调写工具报可解释错误；平台认证关闭时 /mcp 仍 401；token 禁用即时生效 |
-| scope/confirm | 五个 confirm 工具缺 confirm 全部拒绝且错误文案含影响面；scale→0 拦截；write token 全通 |
+| scope/confirm | 八个 confirm 工具缺 confirm 全部拒绝且错误文案含影响面；scale→0 拦截；write token 全通 |
+| **集群能力档（P4）** | `parseTier` 空/未知→write；各档放行矩阵（read token×各档、exec token×`write` 档 exec 被拒且文案含配置指引）；`off` 档全拒但 `cluster_list` 仍见；`alert_get/ack/recover` 按 alert.Cluster 守卫；`alert_list` 空 cluster 时 `off` 集群被过滤；`mcpAccess` nil=保持现状/显式对象才更新 |
 | 项目/集群 | project 重名拒绝；cluster_add 探活失败不落库且错误透传；cluster_remove 级联回调触发（订阅停止/规则清理）；token 空白沿用旧值 |
 | 服务 | service_deploy 非法 config 报错定位行号；operation 轮询五种终态；service_logs tail/since 边界；read snapshot 与 svccfg 一致 |
 | 构建 | 票据一次性（重放拒绝）/TTL 过期/大小与声明不符/超 max_upload_mb 全部拒绝；未带票据直传 401；upload_id 未完成直传时 build_submit 报错并附 curl 模板；build_get FAILED 时日志尾部可见；zip-slip 恶意包拒绝（复用既有校验用例） |
@@ -491,6 +536,7 @@ type MCPAudit struct {
 | MCP 工具面与 REST 演进不同步（新 API 忘了加工具） | 工具层薄封装 + 文档声明"MCP 面只覆盖 P1 清单"；新增域（patrol/alertrule/notify）按 P2 表推进，不在本方案外私加 |
 | server 进程暴露面扩大（外部助手网络可达） | token 鉴权强制 + 建议 TLS；/mcp 路径纳入既有安全公告；必要时配 `server.addr` 绑定与前置反代限源 |
 | 双 MCP 库（mcp-go 客户端 + go-sdk 服务端）依赖漂移 | 各自锁版本；升级跟随 Worker 的 go-sdk 版本走，同升同测 |
+| **P4 升级后 exec 突然不可用**（原全局 `exec_enabled=true` 部署，改集群档后未开） | 发布说明 + 使用手册 FAQ 显式提示需逐集群开 `exec` 档；启动日志对 `exec_enabled=true` 打 deprecation warning |
 
 ---
 
@@ -501,8 +547,9 @@ type MCPAudit struct {
 | **P1 核心 39 工具** | `/mcp` 端点 + 静态 token 鉴权/scope + 七组 39 工具（项目 5、集群 6、服务 10、镜像构建 6、告警 4、排查会话 4 含双 agent 委托排查、诊断 4）+ confirm/审计/截断 + 构建票据直传（唯一通道） | `internal/mcpserver/`（新包）、`router.go`（挂载+public 豁免+票据直传端点）、`config`（mcp 段）、go.mod 增 go-sdk、`ainexusrt`/`api`（SSE 消费落库编排） |
 | **P2 运营与增强** | **已落地**：token 管理 API + 前端「MCP 接入」tab（LevelDB 运行时表，静态种子镜像/禁用/热生效）+ 用量统计（/mcp 中间件计数，30s 落盘日聚合）+ 审计查询 + probe_flow / node_processes。exec 透传顺延 P3（需 workerproxy/proto 扩展，且默认关） | `mcpserver/tokens.go`、`usage.go`、`store/mcptoken.go`、`api/mcp.go`、前端 `McpAccess.vue` |
 | **P3 深化** | **已全部落地**：patrol 域 8 工具（list/get/create/update/delete/run/runs/report，自然语言建巡检）+ alertrule 域 5 工具（save 默认带 apply 下发）+ notify 域 4 工具（channels/channel_save/policies/records）+ exec 透传 2 工具（`mcp.exec_enabled` 默认关 + scope=exec 三档化 + Worker commandPolicy 仍生效 + 全量审计）+ worker_url CIDR 白名单（`mcp.cluster_url_allow_cidrs`）+ **MCP resources**（opsguard://clusters、alerts/active、patrols、images + clusters/{name}/services 模板）+ **OAuth 2.1**（`/.well-known/oauth-protected-resource` RFC 9728 元数据公开端点；静态 token 未命中时回退校验内嵌 IdP access token——验签+iss/exp+吊销与 Introspect 同口径，scope 按 mcp:read/write/exec 映射，默认 read 最小授权） | `tools_patrol.go`、`tools_alertrule.go`、`tools_notify.go`、`tools_exec.go`、`tools_resources.go`、`oauth.go`、`allowlist.go`、ainexus `Manager.CallServerTool`/`Server.CallClusterTool`、`idp.Service.ValidateAccessToken` |
+| **P4 集群能力管理** | **已实现**：集群维度单档位能力管理（`off/read/write/exec`，默认 `write`）；`mcp.exec_enabled` 全局开关废弃、exec 由集群档决定；集群详情「MCP 能力」tab + 列表档位列；档位对助手可见（cluster_list/get + resource）；`cluster_update` 支持 `mcp_access` | `store/cluster.go`、`cluster/service.go`、`api/cluster.go`、`mcpserver/captier.go`（新）、`tools_*.go`、`tools_exec.go`、`tools_resources.go`、`web views/clusters/*`、`McpAccess.vue`、`types/index.ts` |
 
-依赖关系：P2 依赖 P1；P3 的 OAuth 依赖 P2 的 token 体系收敛。
+依赖关系：P2 依赖 P1；P3 的 OAuth 依赖 P2 的 token 体系收敛；P4 独立于 P3，仅改集群模型与工具守卫层。
 
 ---
 
