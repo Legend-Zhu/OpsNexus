@@ -82,6 +82,11 @@ func (c *Config) Validate() error {
 			problems = append(problems, "service.healthcheck.startPeriod: "+err.Error())
 		}
 	}
+	for i, n := range s.Networks {
+		if n.Network == "" {
+			problems = append(problems, fmt.Sprintf("service.networks[%d].network is required", i))
+		}
+	}
 	for i, h := range s.Hosts {
 		if !hostEntryRe.MatchString(h) {
 			problems = append(problems, fmt.Sprintf("service.hosts[%d] %q must be \"hostname:IP\" (docker --add-host format)", i, h))

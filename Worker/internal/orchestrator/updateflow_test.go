@@ -28,6 +28,8 @@ type fakeUpdateDocker struct {
 	events []string // "pull:<ref>" (local engine) | "update"
 }
 
+func (f *fakeUpdateDocker) ListNetworks(context.Context) ([]docker.Network, error) { return nil, nil }
+
 func (f *fakeUpdateDocker) Info(context.Context) (docker.Info, error) {
 	return docker.Info{Swarm: docker.SwarmInfo{ControlAvailable: true}}, nil
 }

@@ -144,7 +144,7 @@ func Translate(cfg *config.Config) (docker.ServiceSpec, error) {
 	}
 
 	// ---- Placement ----
-	if s.Placement != nil && (len(s.Placement.Constraints) > 0 || len(s.Placement.Preferences) > 0) {
+	if s.Placement != nil && (len(s.Placement.Constraints) > 0 || len(s.Placement.Preferences) > 0 || len(s.Placement.Platforms) > 0) {
 		pl := &docker.Placement{Constraints: s.Placement.Constraints}
 		for _, p := range s.Placement.Preferences {
 			if p.Spread != "" {
@@ -152,6 +152,9 @@ func Translate(cfg *config.Config) (docker.ServiceSpec, error) {
 					Spread: &docker.SpreadOverTag{SpreadDescriptor: p.Spread},
 				})
 			}
+		}
+		for _, pf := range s.Placement.Platforms {
+			pl.Platforms = append(pl.Platforms, docker.Platform{Architecture: pf.Architecture, OS: pf.OS})
 		}
 		spec.TaskTemplate.Placement = pl
 	}
@@ -185,8 +188,11 @@ func Translate(cfg *config.Config) (docker.ServiceSpec, error) {
 	}
 
 	// ---- Networks ----
+	// TaskTemplate.Networks is the only location engine 27.x honors (the
+	// ServiceSpec-level field is deprecated since API 1.29 and ignored on
+	// update — see docker/types.go TaskSpec.Networks).
 	for _, n := range s.Networks {
-		spec.Networks = append(spec.Networks, docker.NetworkAttachmentConfig{Target: n})
+		spec.TaskTemplate.Networks = append(spec.TaskTemplate.Networks, docker.NetworkAttachmentConfig{Target: n.Network, Aliases: n.Aliases})
 	}
 
 	// ---- Endpoint / Ports ----

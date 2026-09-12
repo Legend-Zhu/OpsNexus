@@ -98,3 +98,82 @@ func (b SecretBinding) MarshalJSON() ([]byte, error) {
 		"mode":   b.Mode,
 	})
 }
+
+// NetworkAttachment accepts two YAML/JSON shapes: the legacy plain string
+// ("networks: [opsguard_default]") and the refined mapping
+// ("networks: [{network: opsguard_default, aliases: [worker]}]").
+// Marshaling emits the plain string when no aliases are set so adopted and
+// reverse-translated configs stay minimal and byte-stable for diffing.
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (n *NetworkAttachment) UnmarshalYAML(node *yaml.Node) error {
+	switch node.Kind {
+	case yaml.ScalarNode:
+		if node.Tag == "!!null" {
+			return fmt.Errorf("network attachment must not be empty")
+		}
+		*n = NetworkAttachment{Network: strings.TrimSpace(node.Value)}
+		return nil
+	case yaml.MappingNode:
+		var raw struct {
+			Network string   `yaml:"network"`
+			Aliases []string `yaml:"aliases"`
+		}
+		if err := node.Decode(&raw); err != nil {
+			return err
+		}
+		if strings.TrimSpace(raw.Network) == "" {
+			return fmt.Errorf("network attachment requires network")
+		}
+		*n = NetworkAttachment{Network: strings.TrimSpace(raw.Network), Aliases: raw.Aliases}
+		return nil
+	default:
+		return fmt.Errorf("network attachment must be a name string or a {network, aliases} mapping")
+	}
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (n NetworkAttachment) MarshalYAML() (any, error) {
+	if n.plain() {
+		return n.Network, nil
+	}
+	return map[string]any{
+		"network": n.Network,
+		"aliases": n.Aliases,
+	}, nil
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (n *NetworkAttachment) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		if strings.TrimSpace(s) == "" {
+			return fmt.Errorf("network attachment must not be empty")
+		}
+		*n = NetworkAttachment{Network: strings.TrimSpace(s)}
+		return nil
+	}
+	var raw struct {
+		Network string   `json:"network"`
+		Aliases []string `json:"aliases"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("network attachment must be a name string or a {network,aliases} object")
+	}
+	if strings.TrimSpace(raw.Network) == "" {
+		return fmt.Errorf("network attachment requires network")
+	}
+	*n = NetworkAttachment{Network: strings.TrimSpace(raw.Network), Aliases: raw.Aliases}
+	return nil
+}
+
+// MarshalJSON implements json.Marshaler.
+func (n NetworkAttachment) MarshalJSON() ([]byte, error) {
+	if n.plain() {
+		return json.Marshal(n.Network)
+	}
+	return json.Marshal(map[string]any{
+		"network": n.Network,
+		"aliases": n.Aliases,
+	})
+}

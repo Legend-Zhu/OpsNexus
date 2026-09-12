@@ -41,7 +41,7 @@ func (o *Orchestrator) DiffConfig(ctx context.Context, name string, storedBody [
 	if err != nil {
 		return nil, fmt.Errorf("service %q: %w", name, err)
 	}
-	liveCfg, err := ReverseTranslate(svc)
+	liveCfg, err := ReverseTranslateResolved(ctx, o.cli, svc)
 	if err != nil {
 		// Unmodelable live spec (fields outside the contract): report the
 		// reverse failure as the drift instead of failing the whole call.

@@ -96,6 +96,8 @@ func (f *fakeHealthDocker) RunOneShot(context.Context, docker.OneShotSpec) (dock
 	return docker.OneShotResult{}, nil
 }
 
+func (f *fakeHealthDocker) ListNetworks(context.Context) ([]docker.Network, error) { return nil, nil }
+
 func runningTask(id, nodeID, cid string) docker.Task {
 	return docker.Task{
 		ID:           id,

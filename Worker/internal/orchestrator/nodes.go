@@ -176,7 +176,6 @@ func memBytesOf(n docker.Node) uint64 {
 	return uint64(n.Description.Resources.MemoryBytes)
 }
 
-
 // simpleErr is a lightweight sentinel error used by ResolveNodeAddr for
 // not-found cases (NodeNotFound distinguishes them from docker failures).
 type simpleErr struct{ msg string }

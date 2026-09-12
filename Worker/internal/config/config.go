@@ -25,13 +25,22 @@ type Service struct {
 	Replicas        *uint64       `yaml:"replicas,omitempty" json:"replicas,omitempty"`               // replicated only
 	ImagePullPolicy string        `yaml:"imagePullPolicy,omitempty" json:"imagePullPolicy,omitempty"` // always | missing | never
 	RegistryAuth    *RegistryAuth `yaml:"registryAuth,omitempty" json:"registryAuth,omitempty"`
-	Networks        []string      `yaml:"networks,omitempty" json:"networks,omitempty"`
-	Ports           []PortConfig  `yaml:"ports,omitempty" json:"ports,omitempty"`
-	Env             []string      `yaml:"env,omitempty" json:"env,omitempty"`
-	Command         []string      `yaml:"command,omitempty" json:"command,omitempty"`
-	Args            []string      `yaml:"args,omitempty" json:"args,omitempty"`
-	Workdir         string        `yaml:"workdir,omitempty" json:"workdir,omitempty"`
-	User            string        `yaml:"user,omitempty" json:"user,omitempty"`
+	// Networks attaches the service to overlay networks. A plain string is the
+	// shorthand for {network} (no aliases); the mapping form carries the
+	// per-network aliases stack deploys rely on:
+	//
+	//	networks: [opsguard_default]
+	//	networks: [{ network: opsguard_default, aliases: [worker] }]
+	//
+	// Aliases must round-trip: a full-spec replace silently dropping them
+	// breaks overlay DNS consumers (seen on the azbx/nxyj worker services).
+	Networks []NetworkAttachment `yaml:"networks,omitempty" json:"networks,omitempty"`
+	Ports    []PortConfig        `yaml:"ports,omitempty" json:"ports,omitempty"`
+	Env      []string            `yaml:"env,omitempty" json:"env,omitempty"`
+	Command  []string            `yaml:"command,omitempty" json:"command,omitempty"`
+	Args     []string            `yaml:"args,omitempty" json:"args,omitempty"`
+	Workdir  string              `yaml:"workdir,omitempty" json:"workdir,omitempty"`
+	User     string              `yaml:"user,omitempty" json:"user,omitempty"`
 	// Hosts maps to ContainerSpec.Hosts (Engine API v1.30+): extra /etc/hosts
 	// entries, K8s hostAliases equivalent. Format matches docker CLI
 	// --add-host: "openplatform.nxnzt.cn:172.31.121.45".
@@ -168,10 +177,33 @@ type Healthcheck struct {
 	StartPeriod string   `yaml:"startPeriod,omitempty" json:"startPeriod,omitempty"`
 }
 
+// NetworkAttachment references an overlay network; see Service.Networks for
+// the two accepted config shapes.
+type NetworkAttachment struct {
+	// Network is the network name or ID (required).
+	Network string `yaml:"network" json:"network"`
+	// Aliases are extra DNS names the service's tasks answer to on this
+	// network (swarm NetworkAttachmentConfig.Aliases).
+	Aliases []string `yaml:"aliases,omitempty" json:"aliases,omitempty"`
+}
+
+// plain reports whether the attachment is the string-shorthand form.
+func (n NetworkAttachment) plain() bool { return len(n.Aliases) == 0 }
+
 // Placement maps to swarm.Placement.
 type Placement struct {
 	Constraints []string     `yaml:"constraints,omitempty" json:"constraints,omitempty"`
 	Preferences []Preference `yaml:"preferences,omitempty" json:"preferences,omitempty"`
+	// Platforms constrains the image platform (swarm Placement.Platforms).
+	// Present in engine-stored specs of stack-deployed services; must
+	// round-trip or every console save would look like a change.
+	Platforms []Platform `yaml:"platforms,omitempty" json:"platforms,omitempty"`
+}
+
+// Platform is one image-platform constraint.
+type Platform struct {
+	Architecture string `yaml:"architecture,omitempty" json:"architecture,omitempty"`
+	OS           string `yaml:"os,omitempty" json:"os,omitempty"`
 }
 
 // Preference maps to swarm.PlacementPreference (spread only for now).

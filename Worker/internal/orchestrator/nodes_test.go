@@ -30,9 +30,9 @@ func (f *fakeDocker) ServiceCreate(context.Context, docker.ServiceSpec, string) 
 func (f *fakeDocker) ServiceUpdate(context.Context, string, docker.ServiceSpec, string) error {
 	return nil
 }
-func (f *fakeDocker) ServiceRemove(context.Context, string) error         { return nil }
-func (f *fakeDocker) ServiceScale(context.Context, string, uint64) error  { return nil }
-func (f *fakeDocker) ServiceRestart(context.Context, string) error        { return nil }
+func (f *fakeDocker) ServiceRemove(context.Context, string) error        { return nil }
+func (f *fakeDocker) ServiceScale(context.Context, string, uint64) error { return nil }
+func (f *fakeDocker) ServiceRestart(context.Context, string) error       { return nil }
 func (f *fakeDocker) ListServices(context.Context, docker.Filter) ([]docker.Service, error) {
 	return nil, nil
 }
@@ -55,7 +55,7 @@ func (f *fakeDocker) ListNodes(context.Context, docker.Filter) ([]docker.Node, e
 func (f *fakeDocker) SelfNode(context.Context) (docker.Node, error) {
 	return docker.Node{ID: f.selfID}, nil
 }
-func (f *fakeDocker) Info(context.Context) (docker.Info, error)     { return docker.Info{}, nil }
+func (f *fakeDocker) Info(context.Context) (docker.Info, error) { return docker.Info{}, nil }
 func (f *fakeDocker) ServiceLogs(context.Context, string, docker.LogsOptions) (io.ReadCloser, error) {
 	return nil, nil
 }
@@ -96,6 +96,8 @@ func (f *fakeDocker) RestartContainer(context.Context, string) error { return ni
 func (f *fakeDocker) RunOneShot(context.Context, docker.OneShotSpec) (docker.OneShotResult, error) {
 	return docker.OneShotResult{}, nil
 }
+
+func (f *fakeDocker) ListNetworks(context.Context) ([]docker.Network, error) { return nil, nil }
 
 // TestResolveNodeAddrSelfAndByHostname 覆盖 ResolveNodeAddr 的三种解析：
 // node ID、hostname、空 id（= 本机）。
@@ -154,4 +156,3 @@ func TestResolveNodeAddrSelfAndByHostname(t *testing.T) {
 		t.Fatal("unknown node should not resolve")
 	}
 }
-

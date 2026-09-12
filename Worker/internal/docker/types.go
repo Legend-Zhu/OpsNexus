@@ -30,6 +30,12 @@ type TaskSpec struct {
 	RestartPolicy *RestartPolicy        `json:"RestartPolicy,omitempty"`
 	Placement     *Placement            `json:"Placement,omitempty"`
 	LogDriver     *Driver               `json:"LogDriver,omitempty"`
+	// Networks is where the engine stores service network attachments.
+	// The ServiceSpec-level Networks field is deprecated since API 1.29 and
+	// engine 27.x IGNORES it on update — specs submitted with it silently
+	// lose their overlays (this wiped opsguard_worker off opsguard_default on
+	// azbx/nxyj). Always set networks here.
+	Networks []NetworkAttachmentConfig `json:"Networks,omitempty"`
 	// ForceUpdate, when incremented, forces swarm to re-create the tasks
 	// (used by Restart / docker service update --force).
 	ForceUpdate uint64 `json:"ForceUpdate,omitempty"`
@@ -176,6 +182,15 @@ type RestartPolicy struct {
 type Placement struct {
 	Constraints []string              `json:"Constraints,omitempty"`
 	Preferences []PlacementPreference `json:"Preferences,omitempty"`
+	// Platforms constrains the image platform; present in engine-stored specs
+	// of stack-deployed services and part of full-spec equality.
+	Platforms []Platform `json:"Platforms,omitempty"`
+}
+
+// Platform is one image-platform constraint.
+type Platform struct {
+	Architecture string `json:"Architecture,omitempty"`
+	OS           string `json:"OS,omitempty"`
 }
 
 // PlacementPreference is a spread directive.
@@ -206,7 +221,8 @@ type UpdateConfig struct {
 
 // NetworkAttachmentConfig references an attachable network.
 type NetworkAttachmentConfig struct {
-	Target string `json:"Target,omitempty"`
+	Target  string   `json:"Target,omitempty"`
+	Aliases []string `json:"Aliases,omitempty"`
 }
 
 // EndpointSpec holds published ports.

@@ -31,6 +31,9 @@ type Client interface {
 	ServiceRestart(ctx context.Context, id string) error
 	ListServices(ctx context.Context, f Filter) ([]Service, error)
 	GetService(ctx context.Context, id string) (Service, error)
+	// ListNetworks returns all docker networks (used to resolve swarm network
+	// IDs back to names when reverse-translating a live spec).
+	ListNetworks(ctx context.Context) ([]Network, error)
 
 	// Images & secrets
 	ImagePull(ctx context.Context, ref, registryAuth string) error

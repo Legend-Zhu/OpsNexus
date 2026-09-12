@@ -1,8 +1,10 @@
 package orchestrator
 
 import (
+	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
@@ -28,6 +30,26 @@ import (
 
 // ReverseTranslate maps svc.Spec back into a Config (defaults applied).
 func ReverseTranslate(svc docker.Service) (*config.Config, error) {
+	return reverseTranslate(svc, nil)
+}
+
+// ReverseTranslateResolved is ReverseTranslate with swarm network IDs resolved
+// back to names: the engine stores NetworkAttachmentConfig.Target as a network
+// ID while configs (and the translator) speak names — without resolution every
+// prefill/adopt/diff would show phantom network drift on stack-deployed
+// services (azbx/nxyj worker services carry aliases on overlay networks).
+// Resolution is best-effort: on list failure the raw ID is kept.
+func ReverseTranslateResolved(ctx context.Context, cli docker.Client, svc docker.Service) (*config.Config, error) {
+	idToName := map[string]string{}
+	if nets, err := cli.ListNetworks(ctx); err == nil {
+		for _, n := range nets {
+			idToName[n.ID] = n.Name
+		}
+	}
+	return reverseTranslate(svc, idToName)
+}
+
+func reverseTranslate(svc docker.Service, netNames map[string]string) (*config.Config, error) {
 	spec := svc.Spec
 	cs := spec.TaskTemplate.ContainerSpec
 	if cs.Image == "" {
@@ -35,7 +57,7 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 	}
 	s := config.Service{
 		Name:     spec.Name,
-		Image:    cs.Image,
+		Image:    stripImageDigest(cs.Image),
 		Hostname: cs.Hostname,
 		Env:      cs.Env,
 		Command:  cs.Command,
@@ -46,7 +68,10 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 		Hosts:    cs.Hosts,
 		ReadOnly: cs.ReadOnly,
 	}
-	if dc := cs.DNSConfig; dc != nil {
+	// An engine-stored spec can carry an empty-but-present DNSConfig wrapper
+	// (stack deploys); treat it as unset so the reverse config omits `dns`
+	// (a `dns: {}` block would fail Validate's empty-dns check on save).
+	if dc := cs.DNSConfig; dc != nil && (len(dc.Nameservers) > 0 || len(dc.Search) > 0 || len(dc.Options) > 0) {
 		s.DNS = &config.DNSConfig{
 			Nameservers: dc.Nameservers,
 			Search:      dc.Search,
@@ -55,10 +80,16 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 	}
 	if cs.StopGracePeriod != nil {
 		// 0 is meaningful here ("no grace period", unlike other duration fields
-		// where 0 = unset), so it must survive the round-trip explicitly.
-		if *cs.StopGracePeriod == 0 {
+		// where 0 = unset), so it must survive the round-trip explicitly. The
+		// engine's 10s default is dropped: configs relying on the default must
+		// compare equal to engine-stored specs that pinned 10s (azbx/nxyj/portal
+		// worker specs all carry it).
+		switch *cs.StopGracePeriod {
+		case 0:
 			s.StopGracePeriod = "0s"
-		} else {
+		case int64(10 * time.Second):
+			s.StopGracePeriod = ""
+		default:
 			s.StopGracePeriod = formatDurationNS(*cs.StopGracePeriod)
 		}
 	}
@@ -155,7 +186,10 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 				p.Preferences = append(p.Preferences, config.Preference{Spread: pref.Spread.SpreadDescriptor})
 			}
 		}
-		if len(p.Constraints) > 0 || len(p.Preferences) > 0 {
+		for _, pf := range pl.Platforms {
+			p.Platforms = append(p.Platforms, config.Platform{Architecture: pf.Architecture, OS: pf.OS})
+		}
+		if len(p.Constraints) > 0 || len(p.Preferences) > 0 || len(p.Platforms) > 0 {
 			s.Placement = p
 		}
 	}
@@ -178,8 +212,18 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 		s.Rollback = fromDockerUpdateConfig(rc)
 	}
 
-	for _, n := range spec.Networks {
-		s.Networks = append(s.Networks, n.Target)
+	// Networks live in TaskTemplate (engine-canonical); the ServiceSpec-level
+	// field is a deprecated alias some old writers may still use — read both.
+	networks := spec.TaskTemplate.Networks
+	if len(networks) == 0 {
+		networks = spec.Networks
+	}
+	for _, n := range networks {
+		target := n.Target
+		if name, ok := netNames[target]; ok && name != "" {
+			target = name
+		}
+		s.Networks = append(s.Networks, config.NetworkAttachment{Network: target, Aliases: n.Aliases})
 	}
 	if spec.EndpointSpec != nil {
 		for _, p := range spec.EndpointSpec.Ports {
@@ -195,6 +239,18 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 	cfg := &config.Config{Service: s}
 	cfg.ApplyDefaults()
 	return cfg, nil
+}
+
+// stripImageDigest removes the "@sha256:..." pin the engine stores after
+// resolving an image reference ("repo:tag@sha256:X" → "repo:tag"): configs
+// speak tags, and keeping the pin would turn every prefill/diff/no-op
+// comparison into phantom drift. A digest-ONLY reference (no tag) is kept —
+// the tag cannot be reconstructed.
+func stripImageDigest(image string) string {
+	if i := strings.Index(image, "@sha256:"); i > 0 && strings.Contains(image[:i], ":") {
+		return image[:i]
+	}
+	return image
 }
 
 // fromDockerUpdateConfig mirrors toDockerUpdateConfig. Engine-side defaults

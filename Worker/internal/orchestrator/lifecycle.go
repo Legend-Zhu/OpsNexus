@@ -303,10 +303,12 @@ func (o *Orchestrator) Update(ctx context.Context, name string, cfg *config.Conf
 	// disabled, always flows through: the alert-rule cascade relies on Update
 	// persisting it.) ReverseTranslate failure (e.g. unmodelable spec) falls
 	// through to the ordinary update rather than silently ignoring real
-	// changes.
+	// changes. Both specs are normalized first: engine-stored specs carry
+	// semantically-empty wrappers (empty DNSConfig{}, empty Privileges) that
+	// would otherwise turn every save into a spurious roll.
 	if reflect.DeepEqual(cfg.Monitoring, config.Monitoring{}) {
-		if cfgLive, rerr := ReverseTranslate(live); rerr == nil {
-			if specLive, terr := Translate(cfgLive); terr == nil && reflect.DeepEqual(specLive, spec) {
+		if cfgLive, rerr := ReverseTranslateResolved(ctx, o.cli, live); rerr == nil {
+			if specLive, terr := Translate(cfgLive); terr == nil && reflect.DeepEqual(normalizeSpec(specLive), normalizeSpec(spec)) {
 				op := newOperation(OpUpdate, name)
 				op.ServiceID = live.ID
 				op.Replicas = replicasOf(cfg)
@@ -597,6 +599,26 @@ func (o *Orchestrator) pollReadiness(op *Operation, serviceID string, hasHealth 
 			}
 		}
 	}
+}
+
+// Engine exposes the underlying docker client (for the gRPC layer's resolved
+// reverse-translate; do not use it to bypass the orchestrator).
+func (o *Orchestrator) Engine() docker.Client { return o.cli }
+
+// normalizeSpec nils out semantically-empty engine wrappers so the no-op
+// guard compares meaning, not JSON shape: an engine-stored spec may carry
+// `DNSConfig: {}` or `Privileges: {null,null,false}` (stack-deploy leftovers)
+// that a config-translated spec legitimately omits.
+func normalizeSpec(s docker.ServiceSpec) docker.ServiceSpec {
+	if dc := s.TaskTemplate.ContainerSpec.DNSConfig; dc != nil &&
+		len(dc.Nameservers) == 0 && len(dc.Search) == 0 && len(dc.Options) == 0 {
+		s.TaskTemplate.ContainerSpec.DNSConfig = nil
+	}
+	if p := s.TaskTemplate.ContainerSpec.Privileges; p != nil &&
+		len(p.SecurityOpt) == 0 && p.Capabilities == nil {
+		s.TaskTemplate.ContainerSpec.Privileges = nil
+	}
+	return s
 }
 
 // ---- helpers ----

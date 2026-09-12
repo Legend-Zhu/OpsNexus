@@ -24,7 +24,10 @@ func richServiceConfig(name, image string) *config.Config {
 			Workdir:  "/work",
 			User:     "1000:1000",
 			Labels:   map[string]string{"app": "demo", "category": "business"},
-			Networks: []string{"net-a", "net-b"},
+			Networks: []config.NetworkAttachment{
+				{Network: "net-a"},
+				{Network: "opsguard_default", Aliases: []string{"worker"}},
+			},
 			Ports: []config.PortConfig{
 				{Published: 8080, Target: 80, Protocol: "tcp", Mode: "ingress"},
 				{Published: 9090, Target: 90, Protocol: "udp", Mode: "host"},
@@ -55,6 +58,7 @@ func richServiceConfig(name, image string) *config.Config {
 			Placement: &config.Placement{
 				Constraints: []string{"node.role == worker"},
 				Preferences: []config.Preference{{Spread: "node.labels.zone"}},
+				Platforms:   []config.Platform{{Architecture: "amd64", OS: "linux"}},
 			},
 			Update: &config.UpdateConfig{
 				Parallelism: r2, Delay: "10s", FailureAction: "pause",

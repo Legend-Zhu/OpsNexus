@@ -145,7 +145,7 @@ func (s *Server) GetService(ctx context.Context, req *pb.GetServiceRequest) (*pb
 	// prefills reality, not a stale snapshot; a save-without-changes then
 	// hits Update's no-op guard instead of rolling the service.
 	cfgYaml := ""
-	if cfg, rerr := orchestrator.ReverseTranslate(d.Service); rerr == nil {
+	if cfg, rerr := orchestrator.ReverseTranslateResolved(ctx, s.orch.Engine(), d.Service); rerr == nil {
 		if b, merr := yaml.Marshal(cfg); merr == nil {
 			cfgYaml = string(b)
 		} else {

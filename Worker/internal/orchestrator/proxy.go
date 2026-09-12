@@ -340,14 +340,14 @@ func (n *NodeClient) CheckFlow(ctx context.Context, req FlowCheckRequest) (FlowC
 // containerCheckReq mirrors nodeagent.containerCheckReq (one-shot container
 // probe with the service's DNS/hosts view).
 type containerCheckReq struct {
-	Image      string        `json:"image,omitempty"`
-	Command    []string      `json:"command,omitempty"`
-	Env        []string      `json:"env,omitempty"`
-	DNS        []string      `json:"dns,omitempty"`
-	DNSSearch  []string      `json:"dnsSearch,omitempty"`
-	DNSOptions []string      `json:"dnsOptions,omitempty"`
-	ExtraHosts []string      `json:"extraHosts,omitempty"`
-	Timeout    string        `json:"timeout,omitempty"`
+	Image      string   `json:"image,omitempty"`
+	Command    []string `json:"command,omitempty"`
+	Env        []string `json:"env,omitempty"`
+	DNS        []string `json:"dns,omitempty"`
+	DNSSearch  []string `json:"dnsSearch,omitempty"`
+	DNSOptions []string `json:"dnsOptions,omitempty"`
+	ExtraHosts []string `json:"extraHosts,omitempty"`
+	Timeout    string   `json:"timeout,omitempty"`
 }
 
 // ContainerCheckResult mirrors nodeagent.containerCheckResp.
