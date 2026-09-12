@@ -21,7 +21,7 @@ import (
 type InventoryView struct {
 	Name     string `json:"name"`
 	Type     string `json:"type"`               // swarm-service | standalone-container | host-service
-	Category string `json:"category,omitempty"` // middleware | business | infra | ...
+	Category string `json:"category,omitempty"` // service | middleware | infra | 自定义（business 归一为 service）
 	Source   string `json:"source"`             // swarm | inventory
 	Node     string `json:"node,omitempty"`
 	Status   string `json:"status"` // running / ok / down / not-found / unreachable / ...
@@ -85,7 +85,7 @@ func (h *Handlers) GetInventory(c *gin.Context) {
 			views = append(views, InventoryView{
 				Name:     w.Name,
 				Type:     "swarm-service",
-				Category: w.Labels["category"],
+				Category: store.NormalizeCategory(w.Labels["category"]),
 				Source:   "swarm",
 				Status:   status,
 				Image:    w.Image,
@@ -270,7 +270,7 @@ func probeInventoryItem(
 	v := InventoryView{
 		Name:       item.Name,
 		Type:       item.Type,
-		Category:   item.Category,
+		Category:   store.NormalizeCategory(item.Category),
 		Source:     "inventory",
 		Node:       item.Node,
 		Ref:        item.Ref,

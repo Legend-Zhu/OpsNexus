@@ -83,6 +83,7 @@ func TestSmokeToolsListOverHTTP(t *testing.T) {
 		"project_list", "project_create", "project_delete",
 		"cluster_list", "cluster_add", "cluster_remove", "cluster_events",
 		"service_list", "service_deploy", "service_scale", "service_remove", "service_logs", "service_operation",
+		"inventory_list", "inventory_save", "inventory_remove",
 		"image_list", "image_delete", "build_upload_begin", "build_submit", "build_get",
 		"alert_list", "alert_get", "alert_ack",
 		"investigation_start", "investigation_get", "investigation_continue",
@@ -97,8 +98,8 @@ func TestSmokeToolsListOverHTTP(t *testing.T) {
 			t.Errorf("tool %q missing from tools/list (have %d tools)", name, len(resp.Tools))
 		}
 	}
-	if len(resp.Tools) != 62 {
-		t.Errorf("tool count = %d, want 62 (P1 39 + P2 2 + P3 19 + diff/adopt 2)", len(resp.Tools))
+	if len(resp.Tools) != 65 {
+		t.Errorf("tool count = %d, want 65 (P1 39 + P2 2 + P3 19 + diff/adopt 2 + inventory 3)", len(resp.Tools))
 	}
 
 	// resources/list：P3 只读资源视图（4 清单 + 1 模板）

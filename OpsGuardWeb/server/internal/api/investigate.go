@@ -215,7 +215,7 @@ func (h *Handlers) inventoryDeclaration(clusterName, service string) *mlops.Inve
 			Ref:      item.Ref,
 			Node:     item.Node,
 			Ports:    append([]string(nil), item.Ports...),
-			Category: item.Category,
+			Category: store.NormalizeCategory(item.Category),
 			Desc:     item.Desc,
 		}
 		if item.Monitoring != nil {

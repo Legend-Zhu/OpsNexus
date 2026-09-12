@@ -1,6 +1,7 @@
 /**
  * 统一分类常量：部署（swarm labels.category）与纳管（InventoryItem.category）共用。
- * 三种标准分类 + 允许自定义；历史值（如 business）与自定义值原样展示，筛选时归入「其他」。
+ * 三种标准分类 + 允许自定义；服务端落库/读取时把历史值 business 归一为 service，
+ * 其余自定义值原样展示，筛选时归入「其他」。
  */
 export interface CategoryOption {
   value: string

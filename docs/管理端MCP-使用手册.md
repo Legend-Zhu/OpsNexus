@@ -122,7 +122,7 @@ GET    /api/v1/mcp/info                    启用状态
 
 ---
 
-## 五、能做什么：工具清单（60 个）
+## 五、能做什么：工具清单（65 个）
 
 所有集群类工具都需要 `cluster` 参数（先 `cluster_list` 查询）。**粗体** = write scope；※ = 需 `confirm=true`；**§** = 需 exec scope + `exec_enabled`。
 
@@ -130,7 +130,8 @@ GET    /api/v1/mcp/info                    启用状态
 |---|---|---|
 | **项目**（5） | `project_list` / `project_get` / **`project_create`** / **`project_update`** / **`project_delete`** ※ | 项目 = 集群的分组层；删除只解绑集群，不删集群 |
 | **集群纳管**（6） | `cluster_list` / `cluster_get` / **`cluster_add`** / **`cluster_update`** / **`cluster_remove`** ※ / `cluster_events` | add 会先探活 Worker（gRPC Self，须 swarm manager），给了 `worker_http_url` 再探 HTTP `/healthz`（MCP 同端口）；任一探活失败不落库并把错误原样返回 |
-| **服务**（10） | `service_list` / `service_get` / **`service_deploy`** / **`service_update`** / **`service_scale`**（→0 ※）/ **`service_restart`** / **`service_remove`** ※ / `service_logs` / `service_operation` / `service_audit` | deploy/update 返回异步 operation id，用 `service_operation` 轮询到 done/failed；`service_get` 附带当前 config 快照，改服务 = 取快照 → 修改 → update |
+| **服务**（10） | `service_list` / `service_get` / **`service_deploy`** / **`service_update`** / **`service_scale`**（→0 ※）/ **`service_restart`** / **`service_remove`** ※ / `service_logs` / `service_operation` / `service_audit` | deploy/update 返回异步 operation id，用 `service_operation` 轮询到 done/failed；`service_get` 附带当前 config 快照，改服务 = 取快照 → 修改 → update。可选 `category` 写入 `service.labels.category`（页面「部署」列表的分类列），标准值 service（业务服务）/ middleware（中间件）/ infra（基础设施），省略保留 config 既有值 |
+| **纳管清单**（3） | `inventory_list` / **`inventory_save`** / **`inventory_remove`** ※ | 声明 OpsGuard 之外要纳管的外部对象（独立容器 / 宿主机服务；swarm 服务不走这里，由 service_deploy 声明）。`inventory_save` 的 item 与页面「纳管」表单同形，`original_name` 空=新增、非空=按名替换（可改名）；带 monitoring 的条目自动同步告警规则 |
 | **镜像构建**（6） | `image_list` / **`image_delete`** ※ / **`build_upload_begin`** / **`build_submit`** / `build_get` / `build_list` | zip **不经 MCP 传输**，固定三步流程见下节 |
 | **告警**（4） | `alert_list` / `alert_get` / **`alert_ack`** / **`alert_recover`** | ack 的认领人显示为 token 名 |
 | **排查会话**（4） | `investigation_list` / **`investigation_start`** / `investigation_get` / **`investigation_continue`** | 委托内嵌 AI 深挖，异步（分钟级），见 §七 |

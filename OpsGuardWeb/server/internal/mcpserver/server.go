@@ -33,7 +33,11 @@ const serverInstructions = "OpsGuard 智能运维平台管理 MCP。能力：项
 	"构建镜像流程固定为：build_upload_begin 拿票据 → curl 直传 zip（票据仅一次性）→ build_submit。" +
 	"部署用 service_deploy（config 为 Worker YAML，镜像引用 registry.opsguard/<name>:<tag>），" +
 	"返回异步 operation，用 service_operation 轮询到 done|failed。" +
-	"破坏性操作（project_delete/cluster_remove/service_remove/service_scale 到 0/image_delete/patrol_delete/alertrule_delete）" +
+	"服务分类（页面「部署」列表的分类列）由 service_deploy/service_update 的 category 参数写入 " +
+	"service.labels.category，标准值 service（业务服务）/middleware（中间件）/infra（基础设施），可自定义；" +
+	"省略则保留 config 既有值。OpsGuard 之外要纳管的外部对象（独立容器/宿主机服务）用 " +
+	"inventory_list/inventory_save/inventory_remove，同样带 category。" +
+	"破坏性操作（project_delete/cluster_remove/service_remove/service_scale 到 0/inventory_remove/image_delete/patrol_delete/alertrule_delete）" +
 	"要求 confirm=true——必须先向用户复述影响面并得到明确确认后才能传 true。" +
 	"排查：快查用 service_logs/node_stats/probe_*（秒级、零成本）；深挖用 investigation_start 委托内嵌 AI 排查" +
 	"（question 参数建议按「现象 + 代码侧假设 + 请确认什么」组织），investigation_get 轮询结论，" +
@@ -107,6 +111,7 @@ func New(deps Deps) *Handler {
 	h.registerProjectTools(srv)
 	h.registerClusterTools(srv)
 	h.registerServiceTools(srv)
+	h.registerInventoryTools(srv)
 	h.registerBuildTools(srv)
 	h.registerAlertTools(srv)
 	h.registerInvestigationTools(srv)

@@ -7,10 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
+	"gopkg.in/yaml.v3"
 
+	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy"
 )
 
@@ -29,12 +32,17 @@ type clusterServiceNameIn struct {
 type serviceDeployIn struct {
 	Cluster string `json:"cluster" description:"Cluster name (from cluster_list)"`
 	Config  string `json:"config" description:"Worker service config, full YAML or JSON (same format as the platform deploy page / Worker deploy_service)"`
+	// Category 服务分类，对应页面「部署」列表的分类列。省略时保留 config
+	// 里已有的 service.labels.category（不注入、不覆盖）。
+	Category string `json:"category,omitempty" description:"Service category written to service.labels.category (the deploy page '分类' column). Canonical: service (业务服务) | middleware (中间件) | infra (基础设施); custom values allowed. Empty = keep whatever labels.category the config already carries."`
 }
 
 type serviceUpdateIn struct {
 	Cluster string `json:"cluster" description:"Cluster name"`
 	Service string `json:"service" description:"Service name to update"`
 	Config  string `json:"config" description:"New full service config (YAML/JSON); get the current one via service_get.config first"`
+	// Category 语义同 service_deploy：省略保留 config 已带的分类。
+	Category string `json:"category,omitempty" description:"Service category written to service.labels.category. Empty = keep the config's existing labels.category (pass one explicitly to set/change it, or service_get to read the current value)."`
 }
 
 type serviceScaleIn struct {
@@ -102,13 +110,14 @@ func toOpOut(op workerproxy.Operation) opOut {
 }
 
 type workloadOut struct {
-	Name    string                    `json:"name"`
-	Image   string                    `json:"image,omitempty"`
-	Mode    string                    `json:"mode,omitempty"`
-	Replica string                    `json:"replica,omitempty"`
-	Running uint64                    `json:"running,omitempty"`
-	Desired uint64                    `json:"desired,omitempty"`
-	Ports   []workerproxy.PortMapping `json:"ports,omitempty"`
+	Name     string                    `json:"name"`
+	Image    string                    `json:"image,omitempty"`
+	Mode     string                    `json:"mode,omitempty"`
+	Replica  string                    `json:"replica,omitempty"`
+	Running  uint64                    `json:"running,omitempty"`
+	Desired  uint64                    `json:"desired,omitempty"`
+	Ports    []workerproxy.PortMapping `json:"ports,omitempty"`
+	Category string                    `json:"category,omitempty"`
 }
 
 type serviceListOut struct {
@@ -135,6 +144,7 @@ func toWorkloadOut(w workerproxy.Workload) workloadOut {
 	return workloadOut{
 		Name: w.Name, Image: w.Image, Mode: w.Mode, Replica: w.Replica,
 		Running: w.Running, Desired: w.Desired, Ports: w.Ports,
+		Category: store.NormalizeCategory(w.Labels["category"]),
 	}
 }
 
@@ -188,7 +198,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	// service_deploy
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_deploy",
-		Description: "Deploy a new service from a Worker config (YAML/JSON). Images built via build_submit are referenced as registry.opsguard/<name>:<tag>. Returns a pending operation; poll service_operation. Replicas/ports/env/image are fields of the config, not of this tool.",
+		Description: "Deploy a new service from a Worker config (YAML/JSON). Images built via build_submit are referenced as registry.opsguard/<name>:<tag>. Returns a pending operation; poll service_operation. Replicas/ports/env/image are fields of the config, not of this tool. Optional category sets the page '分类' column (service.labels.category).",
 	}, audited(h, "service_deploy",
 		func(in serviceDeployIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "config": in.Config}
@@ -198,12 +208,13 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 			if err != nil {
 				return opOut{}, err
 			}
-			op, err := cli.Deploy(ctx, in.Config)
+			cfg := injectCategory(in.Config, in.Category)
+			op, err := cli.Deploy(ctx, cfg)
 			if err != nil {
 				return opOut{}, err
 			}
 			if op.Service != "" {
-				_ = h.deps.Clusters.SaveServiceConfig(in.Cluster, op.Service, in.Config)
+				_ = h.deps.Clusters.SaveServiceConfig(in.Cluster, op.Service, cfg)
 			}
 			return toOpOut(op), nil
 		}))
@@ -211,7 +222,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 	// service_update
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "service_update",
-		Description: "Rolling-update a service with a new full config (get current via service_get.config, edit, submit). Returns a pending operation.",
+		Description: "Rolling-update a service with a new full config (get current via service_get.config, edit, submit). Returns a pending operation. Pass category to set/keep the page '分类' (service.labels.category); empty keeps what the config carries.",
 	}, audited(h, "service_update",
 		func(in serviceUpdateIn) map[string]string {
 			return map[string]string{"cluster": in.Cluster, "service": in.Service, "config": in.Config}
@@ -221,11 +232,12 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 			if err != nil {
 				return opOut{}, err
 			}
-			op, err := cli.Update(ctx, in.Service, in.Config)
+			cfg := injectCategory(in.Config, in.Category)
+			op, err := cli.Update(ctx, in.Service, cfg)
 			if err != nil {
 				return opOut{}, err
 			}
-			_ = h.deps.Clusters.SaveServiceConfig(in.Cluster, in.Service, in.Config)
+			_ = h.deps.Clusters.SaveServiceConfig(in.Cluster, in.Service, cfg)
 			return toOpOut(op), nil
 		}))
 
@@ -430,6 +442,72 @@ func (h *Handler) workerClient(clusterName string) (*workerproxy.Client, error) 
 		return nil, fmt.Errorf("cluster service not initialized")
 	}
 	return h.deps.Clusters.WorkerClient(clusterName)
+}
+
+// injectCategory 把分类写入 config 的 service.labels.category，与页面部署
+// 对话框提交前的 withCategory() 同语义（下拉是分类的权威来源）。用
+// yaml.Node 原地改动，保留原 config 的键序与注释；category 为空或 config
+// 解析失败时原样返回（解析失败交给 Worker 报常规校验错误，不在这里吞掉）。
+func injectCategory(config, category string) string {
+	category = strings.TrimSpace(category)
+	if category == "" {
+		return config
+	}
+	category = store.NormalizeCategory(category)
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(config), &doc); err != nil {
+		return config
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return config
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return config
+	}
+	svc := nodeMapGet(root, "service")
+	if svc == nil || svc.Kind != yaml.MappingNode {
+		return config
+	}
+	labels := nodeMapGet(svc, "labels")
+	switch {
+	case labels == nil:
+		labels = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		svc.Content = append(svc.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "labels"}, labels)
+	case labels.Kind != yaml.MappingNode:
+		return config // labels 不是映射，原样下发交 Worker 校验
+	}
+	nodeMapSet(labels, "category", category)
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return config
+	}
+	return string(out)
+}
+
+// nodeMapGet 返回映射节点里 key 对应的值节点；无此 key 返回 nil。
+func nodeMapGet(m *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// nodeMapSet 在映射节点里设置 key=val（存在则覆盖，不存在则追加）。
+func nodeMapSet(m *yaml.Node, key, val string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			v := m.Content[i+1]
+			v.Kind, v.Tag, v.Value, v.Content = yaml.ScalarNode, "!!str", val, nil
+			return
+		}
+	}
+	m.Content = append(m.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: val})
 }
 
 // truncJSON JSON 体积防线：超限时截断并打标。

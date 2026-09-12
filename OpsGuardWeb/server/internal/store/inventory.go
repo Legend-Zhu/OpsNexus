@@ -9,6 +9,7 @@ package store
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // InventoryConfig is the cluster's managed-object inventory (external objects
@@ -36,9 +37,10 @@ type InventoryItem struct {
 	//   - standalone-container: 声明时作为对外端口展示；未声明则取容器实况端口
 	//   - host-service: 与 ref 中的端口合并为探活端口列表，逐个探活后聚合状态
 	Ports []string `json:"ports,omitempty" yaml:"ports,omitempty"`
-	// Category is a classification label: "middleware", "business", "infra", ...
-	// It is NOT the type — a swarm service, standalone container, and
-	// host-service can all be "middleware".
+	// Category is a classification label: "service"（业务服务）, "middleware",
+	// "infra", or a custom value. It is NOT the type — a swarm service,
+	// standalone container, and host-service can all be "middleware".
+	// Legacy value "business" is normalized to "service" (NormalizeCategory).
 	Category string `json:"category" yaml:"category"`
 	// Desc is an optional human-readable description.
 	Desc string `json:"desc,omitempty" yaml:"desc,omitempty"`
@@ -54,8 +56,27 @@ const (
 	InvHostService         = "host-service"
 )
 
+// categoryAliases 把历史/别名分类值归一到页面标准词表（CATEGORIES：
+// service=业务服务 / middleware=中间件 / infra=基础设施）。business 是早期
+// 文档里「业务」的写法，归一为 service——否则页面上会落到「其他」桶。
+var categoryAliases = map[string]string{
+	"business": "service",
+}
+
+// NormalizeCategory 归一分类值：命中别名返回标准值，其余（含自定义值、
+// 空值）原样返回。部署（swarm labels.category）与纳管（item.category）两条
+// 链路共用，保证页面上分类口径一致。
+func NormalizeCategory(category string) string {
+	if alias, ok := categoryAliases[strings.ToLower(strings.TrimSpace(category))]; ok {
+		return alias
+	}
+	return category
+}
+
 // Validate checks basic field requirements. Returns nil if valid.
 func (item *InventoryItem) Validate() error {
+	// 归一历史分类值（business→service），使落库数据与页面标准词表一致。
+	item.Category = NormalizeCategory(item.Category)
 	if item.Name == "" {
 		return fmt.Errorf("inventory item: name is required")
 	}

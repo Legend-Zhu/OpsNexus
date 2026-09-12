@@ -18,7 +18,7 @@
 | 路由挂载（`/mcp`、`/api/v1/mcp/build-upload`，均在平台认证组之外） | `router/router.go` + `api/response.go SetMCPServer` |
 | 装配与 fail-fast（无可用 token 启动即退出） | `cmd/server/main.go` |
 | 配置（`mcp:` 段） | `config/config.go` + `mcpserver/config.go`；样例见 `configs/config.yaml` 尾部 |
-| 测试 | `mcpserver/mcpserver_test.go`（鉴权/票据/截断/状态机）+ `smoke_test.go`（go-sdk 客户端真实走 initialize→tools/list，41 工具清单断言） |
+| 测试 | `mcpserver/mcpserver_test.go`（鉴权/票据/截断/状态机/分类注入）+ `smoke_test.go`（go-sdk 客户端真实走 initialize→tools/list，65 工具清单断言） |
 
 ### 附：P2 实现落点（与设计条目对照）
 
@@ -259,10 +259,10 @@ mcp:
 
 | 工具 | 参数 | 说明 |
 |---|---|---|
-| `service_list` | `cluster, label?` | 名称/镜像/副本(running/desired)/端口 |
+| `service_list` | `cluster, label?` | 名称/镜像/副本(running/desired)/端口/分类(category) |
 | `service_get` | `cluster, service` | 详情 + tasks + **当前 config**（来自 svccfg 快照；助手据此修改后交给 service_update） |
-| **`service_deploy`** | `cluster, config` | config 为 Worker 配置 YAML/JSON 全文（与 Worker `deploy_service` 同一格式）；返回异步 operation id |
-| **`service_update`** | `cluster, service, config` | 滚动更新 |
+| **`service_deploy`** | `cluster, config, category?` | config 为 Worker 配置 YAML/JSON 全文（与 Worker `deploy_service` 同一格式）；可选 `category` 注入 `service.labels.category`（页面「分类」列，service/middleware/infra 或自定义，business 归一为 service），省略保留 config 既有值；返回异步 operation id |
+| **`service_update`** | `cluster, service, config, category?` | 滚动更新；category 语义同 deploy（传值设置/改分类，省略保留 config 既有分类；改分类前先 `service_get` 读现值） |
 | **`service_scale`** `confirm→0` | `cluster, service, replicas` | replicas=0 必须 confirm（停服务），镜像 Worker 语义 |
 | **`service_restart`** | `cluster, service` | 强制重建 tasks |
 | **`service_remove`** `confirm` | `cluster, service` | |
@@ -271,6 +271,16 @@ mcp:
 | `service_audit` | `cluster, limit?` | 该集群 Worker 侧操作审计（workerproxy.Audit） |
 
 部署闭环引导：`service_deploy` 返回体固定附一句 hint——"operation pending; poll service_operation until status=done|failed"。构建镜像后部署的联动见 §6.3。
+
+### 5.3.1 纳管清单（inventory_*，3 个）
+
+声明 OpsGuard 之外要纳管的外部对象（独立容器 / 宿主机服务）；OpsGuard 部署的 swarm 服务不在此列（由 `service_deploy` 的 config 声明）。分类（category）与页面「纳管」列表共用同一词表，落库/读取时经 `store.NormalizeCategory` 归一（business→service）。
+
+| 工具 | 参数 | 说明 |
+|---|---|---|
+| `inventory_list` | `cluster` | 集群纳管清单条目（含 category）；swarm 服务用 `service_list` |
+| **`inventory_save`** | `cluster, item, original_name?` | item 同页面「纳管」表单形态 `{name,type,ref,node?,ports?,category?,desc?,monitoring?}`；`original_name` 空=新增（重名报错）、非空=按名替换（可改名）；带 monitoring 的条目自动同步告警规则 |
+| **`inventory_remove`** `confirm` | `cluster, name` | 删除条目并清理其同步的告警规则 |
 
 ### 5.4 镜像与构建（image_* / build_*，6 个）
 
@@ -314,7 +324,7 @@ mcp:
 
 ### 5.8 工具分组小结
 
-项目 5 / 集群 6 / 服务 10 / 镜像构建 6 / 告警 4 / 排查会话 4 / 诊断 6 / 巡检 8 / 告警规则 5 / 通知 4 / exec 透传 2，共 **60 个**；write scope 25 个、exec 专属 2 个、带 confirm 防护 7 个（patrol_delete / alertrule_delete 新增）。
+项目 5 / 集群 6 / 服务 10 / 纳管清单 3 / 镜像构建 6 / 告警 4 / 排查会话 4 / 诊断 6 / 巡检 8 / 告警规则 5 / 通知 4 / exec 透传 2，共 **65 个**；write scope 28 个、exec 专属 2 个、带 confirm 防护 8 个（patrol_delete / alertrule_delete / inventory_remove 新增）。
 
 ---
 

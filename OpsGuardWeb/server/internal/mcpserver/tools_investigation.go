@@ -403,7 +403,7 @@ func (h *Handler) inventoryDeclaration(clusterName, service string) *mlops.Inves
 			Ref:      item.Ref,
 			Node:     item.Node,
 			Ports:    append([]string(nil), item.Ports...),
-			Category: item.Category,
+			Category: store.NormalizeCategory(item.Category),
 			Desc:     item.Desc,
 		}
 		if item.Monitoring != nil {

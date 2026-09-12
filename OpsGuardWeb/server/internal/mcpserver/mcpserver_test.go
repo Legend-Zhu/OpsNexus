@@ -89,6 +89,47 @@ func TestTruncStr(t *testing.T) {
 	}
 }
 
+// TestInjectCategory 覆盖 service_deploy/update 的分类注入：与页面 withCategory
+// 同语义（写入 service.labels.category），保留其他标签与键序，空分类/坏 YAML
+// 原样返回。
+func TestInjectCategory(t *testing.T) {
+	// 已有 labels：就地覆盖 category，保留其他标签
+	in := "service:\n  name: web\n  image: nginx:alpine\n  labels:\n    app: web\n"
+	got := injectCategory(in, "middleware")
+	if !strings.Contains(got, "category: middleware") || !strings.Contains(got, "app: web") {
+		t.Fatalf("category not injected without clobbering labels:\n%s", got)
+	}
+
+	// 无 labels 段：新建 labels.category
+	got = injectCategory("service:\n  name: web\n  image: nginx:alpine\n", "infra")
+	if !strings.Contains(got, "labels:") || !strings.Contains(got, "category: infra") {
+		t.Fatalf("labels block not created:\n%s", got)
+	}
+
+	// 历史值 business 归一为 service
+	got = injectCategory("service:\n  name: web\n", "business")
+	if !strings.Contains(got, "category: service") {
+		t.Fatalf("business should normalize to service:\n%s", got)
+	}
+
+	// 空分类：原样返回（保留 config 既有分类）
+	if got := injectCategory(in, "  "); got != in {
+		t.Fatalf("empty category must not modify config:\n%s", got)
+	}
+
+	// 坏 YAML：原样返回，交 Worker 报校验错
+	bad := "service: [unclosed"
+	if got := injectCategory(bad, "service"); got != bad {
+		t.Fatalf("invalid config must pass through unchanged, got:\n%s", got)
+	}
+
+	// 缺 service 段：原样返回
+	noSvc := "foo: bar\n"
+	if got := injectCategory(noSvc, "service"); got != noSvc {
+		t.Fatalf("config without service must pass through unchanged, got:\n%s", got)
+	}
+}
+
 func TestUploadTicketFlow(t *testing.T) {
 	tb := newUploadTable()
 	tk, err := tb.begin("gw.zip", 100, 500)

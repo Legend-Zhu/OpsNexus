@@ -128,7 +128,7 @@ const form = reactive<InventoryItemForm>({
   ref: '',
   node: '',
   ports: [],
-  category: '',
+  category: 'service',
   desc: '',
 })
 const monDraft = ref('')

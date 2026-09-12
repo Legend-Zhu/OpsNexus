@@ -34,3 +34,35 @@ func TestInventoryItemPorts(t *testing.T) {
 		t.Fatalf("ref without port should be accepted at store level (probe 层再判 invalid-ref): %v", err)
 	}
 }
+
+// TestNormalizeCategory 分类归一：历史值 business（大小写/空白不敏感）→
+// service，标准值与自定义值原样保留。
+func TestNormalizeCategory(t *testing.T) {
+	cases := map[string]string{
+		"business":   "service",
+		" Business ": "service",
+		"BUSINESS":   "service",
+		"service":    "service",
+		"middleware": "middleware",
+		"infra":      "infra",
+		"custom-x":   "custom-x",
+		"":           "",
+	}
+	for in, want := range cases {
+		if got := NormalizeCategory(in); got != want {
+			t.Errorf("NormalizeCategory(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestInventoryValidateNormalizesCategory 落库前 Validate 会把 business 归一，
+// 使存量清单写入后即符合页面标准词表。
+func TestInventoryValidateNormalizesCategory(t *testing.T) {
+	it := &InventoryItem{Name: "nx-portal", Type: InvHostService, Ref: "10.0.0.1:8080", Category: "business"}
+	if err := it.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	if it.Category != "service" {
+		t.Fatalf("Validate should normalize business to service, got %q", it.Category)
+	}
+}
