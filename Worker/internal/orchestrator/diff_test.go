@@ -97,3 +97,66 @@ func TestDiffConfigsElementDrift(t *testing.T) {
 		}
 	}
 }
+
+// TestDiffConfigsUnitSpellingNoDrift 同值异写的单位/时长不得报漂移：配置库写
+// "1024M"/"256M"/"60s"，引擎存储形态反解回来是 "1Gi"/"256Mi"/"1m0s"。两者语义
+// 相同（parseMemory 的 M 按 1024² 算），diff 必须清零——否则 nxyj 这类集群几乎
+// 每个服务都显示假漂移，真漂移被淹没，"收编"还会把配置改写成另一种单位写法。
+func TestDiffConfigsUnitSpellingNoDrift(t *testing.T) {
+	stored := richServiceConfig("web", "app:1")
+	stored.Service.Healthcheck = &config.Healthcheck{Test: []string{"CMD", "true"}, StartPeriod: "60s"}
+	stored.Service.Resources = &config.Resources{
+		Limits:       &config.ResourceQuantities{Memory: "1024M"},
+		Reservations: &config.ResourceQuantities{Memory: "256M"},
+	}
+	stored.ApplyDefaults()
+
+	live := richServiceConfig("web", "app:1")
+	live.Service.Healthcheck = &config.Healthcheck{Test: []string{"CMD", "true"}, StartPeriod: "1m0s"}
+	live.Service.Resources = &config.Resources{
+		Limits:       &config.ResourceQuantities{Memory: "1Gi"},
+		Reservations: &config.ResourceQuantities{Memory: "256Mi"},
+	}
+	live.ApplyDefaults()
+
+	if res := DiffConfigs(stored, live); res.Drifted {
+		t.Fatalf("unit/duration synonyms must not drift, got: %+v", res.Entries)
+	}
+}
+
+// TestDiffConfigsMonitoringNoDrift monitoring 只存配置库、引擎 spec 不含它，
+// 不是 spec 漂移，不应出现。
+func TestDiffConfigsMonitoringNoDrift(t *testing.T) {
+	stored := richServiceConfig("web", "app:1")
+	stored.Monitoring = config.Monitoring{Enabled: true}
+	stored.ApplyDefaults()
+	live := diffLive(t, richServiceConfig("web", "app:1"))
+	live.Monitoring = config.Monitoring{}
+	if res := DiffConfigs(stored, live); res.Drifted {
+		t.Fatalf("monitoring block is not spec drift, got: %+v", res.Entries)
+	}
+}
+
+// TestDiffConfigsUpdateOrderDefaultNoDrift xxl-job-admin 实测：配置库的 update
+// 块没写 order（引擎默认 stop-first），反解回来带 order="stop-first"。默认值必须
+// 在平移时显式物化，否则显示假漂移，且保存会因判等不等而多滚一次。
+func TestDiffConfigsUpdateOrderDefaultNoDrift(t *testing.T) {
+	stored := richServiceConfig("web", "app:1")
+	stored.Service.Update = &config.UpdateConfig{Parallelism: 1, FailureAction: "pause"} // 无 Order
+	stored.ApplyDefaults()
+
+	spec, err := Translate(stored)
+	if err != nil {
+		t.Fatalf("translate: %v", err)
+	}
+	if spec.UpdateConfig == nil || spec.UpdateConfig.Order != "stop-first" {
+		t.Fatalf("update.order default must be materialized, got %+v", spec.UpdateConfig)
+	}
+	live, err := ReverseTranslate(docker.Service{ID: "svc1", Spec: spec})
+	if err != nil {
+		t.Fatalf("reverse: %v", err)
+	}
+	if res := DiffConfigs(stored, live); res.Drifted {
+		t.Fatalf("engine-default update.order must not drift, got: %+v", res.Entries)
+	}
+}

@@ -267,12 +267,26 @@ func defaultFileMode(m uint32) uint32 {
 
 // toDockerUpdateConfig maps config.UpdateConfig to docker.UpdateConfig. Invalid
 // durations are silently dropped (config.Validate should have caught them).
+// Engine-default fields (parallelism 1 / failureAction pause / order stop-first)
+// are materialized explicitly: the engine always stores them, so leaving them
+// empty on the config side makes Translate(config) differ from the reverse of
+// the live spec and turns a save-without-changes into a spurious roll and a
+// permanent phantom drift entry.
 func toDockerUpdateConfig(u *config.UpdateConfig) *docker.UpdateConfig {
 	sc := &docker.UpdateConfig{
 		Parallelism:     u.Parallelism,
 		FailureAction:   u.FailureAction,
 		MaxFailureRatio: u.MaxFailureRatio,
 		Order:           u.Order,
+	}
+	if sc.Parallelism == 0 {
+		sc.Parallelism = 1
+	}
+	if sc.FailureAction == "" {
+		sc.FailureAction = "pause"
+	}
+	if sc.Order == "" {
+		sc.Order = "stop-first"
 	}
 	if d, err := time.ParseDuration(u.Delay); err == nil {
 		sc.Delay = d.Nanoseconds()

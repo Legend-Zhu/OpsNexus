@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
+	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
 
 	"gopkg.in/yaml.v3"
 )
@@ -62,19 +63,44 @@ func (o *Orchestrator) DiffConfig(ctx context.Context, name string, storedBody [
 }
 
 // DiffConfigs compares two normalized Config objects field by field and
-// returns the drift entries in stable path order. Comparison happens on the
-// generic YAML tree (both inputs are contract-typed, defaults applied), so it
-// automatically covers every contract field — present and future.
+// returns the drift entries in stable path order.
+//
+// Equivalence is defined the same way the Update no-op guard defines it: both
+// sides are round-tripped through the engine mapping (Translate → Reverse) so
+// that unit/duration spellings (`1024M` ≡ `1Gi`, `60s` ≡ `1m0s`), engine-side
+// defaults, and console-only blocks the engine never holds (monitoring) do not
+// register as drift. Comparing the raw YAML text instead made service_diff
+// report drift that a console save would treat as a no-op — the two used
+// different equivalence notions, so the diff signal was not actionable.
 func DiffConfigs(stored, live *config.Config) *DiffResult {
 	if stored == nil || live == nil {
 		return &DiffResult{Drifted: stored != live}
 	}
-	sm := toMap(stored)
-	lm := toMap(live)
+	sm := toMap(canonicalConfig(stored))
+	lm := toMap(canonicalConfig(live))
 	var entries []DiffEntry
 	diffMaps("", sm, lm, &entries)
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
 	return &DiffResult{Drifted: len(entries) > 0, Entries: entries}
+}
+
+// canonicalConfig round-trips a Config through the engine mapping so the diff
+// compares deployed meaning, not text. Falls back to the input unchanged when
+// the config is not translatable (the caller then still gets a best-effort
+// textual diff rather than an error).
+func canonicalConfig(c *config.Config) *config.Config {
+	if c == nil {
+		return c
+	}
+	spec, err := Translate(c)
+	if err != nil {
+		return c
+	}
+	back, err := ReverseTranslate(docker.Service{Spec: spec})
+	if err != nil {
+		return c
+	}
+	return back
 }
 
 // toMap round-trips a Config through canonical YAML so both sides compare as
