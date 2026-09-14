@@ -145,7 +145,8 @@ docker save -o opsguard-server-1.2.x.tar opsguard-server:1.2.x</pre>
             node 节点用 install-docker-noinit.sh。
             核对 daemon.json 的 <code>insecure-registries</code>(镜像拉取源):
             隔离集群走隧道中继时填 <b>manager 上 Worker 的 HTTP 地址</b>(如 managerIP:6060),
-            全集群各节点统一指同一地址,保证镜像引用一致;改完重启 docker 生效。
+            全集群各节点统一指同一地址,保证镜像引用一致;改完 <code>systemctl reload docker</code> 生效
+            (SIGHUP 在线生效,不弹跳容器)。
           </li>
           <li>
             放置 /etc/opsguard/agent-config.yaml(<b>全节点内容逐字一致</b>),核心三段:
@@ -465,7 +466,7 @@ const roleRows = [
 const faqs = [
   { q: '接入集群时返回 502 探测失败?', a: '按顺序检查:两个地址的端口是否填反;管理端到集群 manager 的 gRPC 与 HTTP 端口是否都放通;Token 是否与 Worker 配置一致;填的是否为 swarm manager 节点。见「接入 Worker」章节。' },
   { q: '部署服务一直是 failed(没有副本在跑)?', a: '多为镜像拉取失败或端口冲突:在节点上手工拉一次镜像复现;核对镜像地址写法与节点 insecure-registries 配置一致;检查端口是否被占用。' },
-  { q: '节点拉镜像报 502 / 中继不可用?', a: '镜像中继通道未建立:确认 Worker 的隧道基址环境变量指向 manager 的 HTTP 地址、管理端身份服务已开启、镜像源地址填的是 manager 的 Worker HTTP 地址。' },
+  { q: '节点拉镜像报 502 / 中继不可用?', a: '分两层查:①Worker 端中继未开——访问 http://<manager-IP>:<Worker HTTP端口>/v2/,非 200(404 即未挂载)说明 Worker 缺 OPSGUARD_TUNNEL_BASE 环境变量(填集群内可达的 manager HTTP 地址),且管理端需 idp.enabled: true(隧道随 IdP 建立);②节点未信任中继——各节点 /etc/docker/daemon.json 的 insecure-registries 须含 <manager-IP>:<Worker HTTP端口>,改完 systemctl reload docker。两层都通后 image 写 <manager-IP>:<端口>/<项目名>/<镜像名>:<tag>。' },
   { q: '编辑服务后,监控规则不见了?', a: '服务编辑是整体替换,保存时需要带上原有监控配置;也可以在集群详情页「告警规则」中重新下发。' },
   { q: '修改了告警规则却没有生效?', a: '规则保存后需要在规则列表点「下发」,才会推送到集群执行。' },
   { q: '告警产生了,但没有人收到通知?', a: '到「通知中心」检查:对应告警级别是否配置了策略;再到「发送记录」查看每次发送的结果与失败原因。' },
