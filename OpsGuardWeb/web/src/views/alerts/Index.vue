@@ -28,10 +28,12 @@
         </template>
       </el-table-column>
       <el-table-column label="集群" prop="cluster" width="110" />
-      <el-table-column label="服务" prop="service" width="110" show-overflow-tooltip />
+      <el-table-column label="对象" width="130" show-overflow-tooltip>
+        <template #default="{ row }">{{ targetText(row) }}</template>
+      </el-table-column>
       <el-table-column label="标题" min-width="260" show-overflow-tooltip>
         <template #default="{ row }">
-          <span>{{ row.title }}</span>
+          <span>{{ titleBody(row.title) }}</span>
           <el-tooltip v-if="row.notify_count" :content="`已推送 ${row.notify_count} 次，最近：${formatTime(row.last_notified_at)}`" placement="top">
             <el-tag size="small" type="primary" effect="plain" class="ml">已通知</el-tag>
           </el-tooltip>
@@ -62,7 +64,7 @@
       <div v-if="detailRow" class="detail">
         <div class="detail-head">
           <el-tag :type="levelTag(detailRow.level)" effect="dark" size="small">{{ levelText(detailRow.level) }}</el-tag>
-          <span class="detail-title" :title="detailRow.title">{{ detailRow.title }}</span>
+          <span class="detail-title" :title="detailRow.title">{{ titleBody(detailRow.title) }}</span>
         </div>
 
         <el-steps class="loop" :active="loopStep" finish-status="success" align-center>
@@ -77,7 +79,7 @@
 
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="集群">{{ detailRow.cluster }}</el-descriptions-item>
-          <el-descriptions-item label="服务">{{ detailRow.service || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="对象">{{ targetText(detailRow) }}</el-descriptions-item>
           <el-descriptions-item label="类型">{{ typeText(detailRow.type) }}</el-descriptions-item>
           <el-descriptions-item label="触发次数">{{ detailRow.count }}</el-descriptions-item>
           <el-descriptions-item label="首次触发">{{ formatTime(detailRow.first_ts) }}</el-descriptions-item>
@@ -127,7 +129,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
-import { alertApi, clusterApi } from '@/api'
+import { alertApi, clusterApi, nodeApi } from '@/api'
 import type { Alert, ClusterSummary } from '@/types'
 
 const router = useRouter()
@@ -198,6 +200,41 @@ async function fetchClusters() {
   clusters.value = resp.items ?? []
 }
 
+// ---- 告警对象展示 ----
+// node/<x> 只显示 IP：服务端新告警已直接写入 IP；历史告警存的是主机名，
+// 用节点表（hostname → addr）解析。非宿主机告警原样显示服务名。
+const nodeAddrs = ref<Record<string, Record<string, string>>>({})
+
+async function loadNodeAddrs(clusterNames: string[]) {
+  await Promise.all(
+    clusterNames.map(async (name) => {
+      if (nodeAddrs.value[name]) return
+      const m: Record<string, string> = {}
+      try {
+        const resp = await nodeApi.list(name)
+        for (const n of resp.items ?? []) if (n.hostname && n.addr) m[n.hostname] = n.addr
+      } catch {
+        // 集群离线：保留空表，展示回退为主机名
+      }
+      nodeAddrs.value[name] = m
+    }),
+  )
+}
+
+/** 对象列展示：node/ 前缀去掉；主机名尽量解析成 IP */
+function targetText(row: Alert): string {
+  const svc = row.service
+  if (!svc) return '—'
+  if (!svc.startsWith('node/')) return svc
+  const tail = svc.slice('node/'.length)
+  return nodeAddrs.value[row.cluster]?.[tail] ?? tail
+}
+
+/** 标题去掉 [集群/对象] 前缀（集群与对象已单列展示） */
+function titleBody(title: string): string {
+  return title.replace(/^\[[^\]]*\]\s*/, '')
+}
+
 async function fetchAlerts() {
   loading.value = true
   try {
@@ -207,6 +244,8 @@ async function fetchAlerts() {
     const resp = await alertApi.list(params)
     alerts.value = resp.items ?? []
     clampPage()
+    const nodeClusters = [...new Set(alerts.value.filter((a) => a.service?.startsWith('node/')).map((a) => a.cluster))]
+    if (nodeClusters.length) void loadNodeAddrs(nodeClusters)
   } finally {
     loading.value = false
   }

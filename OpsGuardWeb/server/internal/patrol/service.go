@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	_ "time/tzdata" // 内嵌 IANA 时区库：cron 调度时区不依赖容器 /usr/share/zoneinfo
@@ -35,10 +36,10 @@ type Flow struct {
 
 // Check 单个检查项。
 type Check struct {
-	Type    string `yaml:"type"` // resource | health | port | http | process | flow | drift
+	Type    string `yaml:"type"` // resource | node | health | port | http | process | flow | drift
 	Cluster string `yaml:"cluster"`
 	Service string `yaml:"service"` // resource/health/drift 必填
-	// resource 阈值
+	// resource/node 阈值（node = 宿主机整体，逐节点判定）
 	CPUThreshold float64 `yaml:"cpu_threshold,omitempty"` // 百分比
 	MemThreshold float64 `yaml:"mem_threshold,omitempty"`
 	// health 期望副本（0=全部）
@@ -133,8 +134,11 @@ func ParseFlow(yamlText string) (*Flow, error) {
 					return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].steps[%d]: name 和 url 必填", i, j)}
 				}
 			}
+		case "node":
+			// 宿主机资源检查：cpu_threshold/mem_threshold 均可选（0 = 只记录
+			// 数值不判定），node 可选（限定单节点，空 = 全部 ready 节点）。
 		default:
-			return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].type must be resource|health|port|http|process|flow|drift, got %q", i, c.Type)}
+			return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].type must be resource|node|health|port|http|process|flow|drift, got %q", i, c.Type)}
 		}
 		if c.Cluster == "" {
 			return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].cluster is required", i)}
@@ -417,6 +421,8 @@ func (s *Service) runCheck(ctx context.Context, c Check) []store.Anomaly {
 	switch c.Type {
 	case "resource":
 		return []store.Anomaly{s.checkResource(ctx, cli, base, c)}
+	case "node":
+		return s.checkNodeResource(ctx, cli, c)
 	case "health":
 		return []store.Anomaly{s.checkHealth(ctx, cli, base, c)}
 	case "port":
@@ -471,6 +477,108 @@ func (s *Service) checkResource(ctx context.Context, cli *workerproxy.Client, ba
 		base.Message = fmt.Sprintf("未找到服务 %q 的容器", c.Service)
 	}
 	return base
+}
+
+// checkNodeResource 检查宿主机（swarm 节点）整体 CPU/内存。数据源与 nodemon
+// 一致：打开节点统计流，收集每个 ready 节点的宿主机采样（节点 worker 读
+// /proc），逐节点产出一条结果（正常也带数值，供报告展示），超阈值即异常。
+// c.Node 非空时只检查该节点（hostname 或 node ID）。
+func (s *Service) checkNodeResource(ctx context.Context, cli *workerproxy.Client, c Check) []store.Anomaly {
+	sctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	stream, err := cli.WatchNodeStats(sctx)
+	if err != nil {
+		return []store.Anomaly{{Check: "node", Cluster: c.Cluster, OK: false, Message: "打开节点统计流失败: " + err.Error()}}
+	}
+
+	hostnames := map[string]string{} // nodeID -> hostname（init 全量清单）
+	addrs := map[string]string{}     // nodeID -> 节点 IP
+	type sample struct {
+		reachable  bool
+		cpu, mem   float64
+	}
+	samples := map[string]sample{}
+	initSeen := false
+	for {
+		upd, err := stream.Recv()
+		if err != nil {
+			break // 含超时；样本不全的节点按不可达处理
+		}
+		switch upd.GetKind() {
+		case "init":
+			initSeen = true
+			hostnames = map[string]string{}
+			addrs = map[string]string{}
+			for _, n := range upd.GetNodes() {
+				hostnames[n.GetId()] = n.GetHostname()
+				addrs[n.GetId()] = n.GetAddr()
+			}
+		case "node":
+			samples[upd.GetNodeId()] = sample{reachable: upd.GetReachable(), cpu: upd.GetCpuPercent(), mem: upd.GetMemPercent()}
+		}
+		if initSeen && len(hostnames) > 0 && len(samples) == len(hostnames) {
+			break // 全部节点已出样本，不必等超时
+		}
+	}
+	if !initSeen {
+		return []store.Anomaly{{Check: "node", Cluster: c.Cluster, OK: false, Message: "未获取到节点清单"}}
+	}
+
+	var out []store.Anomaly
+	for id, host := range hostnames {
+		if c.Node != "" && c.Node != host && c.Node != id {
+			continue
+		}
+		addr := addrs[id]
+		label := host
+		if addr != "" {
+			label = fmt.Sprintf("%s(%s)", host, addr)
+		}
+		identity := host // 告警对象后缀：IP 优先，与 nodemon 告警口径一致
+		if addr != "" {
+			identity = addr
+		}
+		a := store.Anomaly{Check: "node/" + label, Cluster: c.Cluster, Service: "node/" + identity, Node: host}
+		smp, ok := samples[id]
+		if !ok || !smp.reachable {
+			a.OK = false
+			a.Message = "节点统计不可达"
+			out = append(out, a)
+			continue
+		}
+		var issues []string
+		if c.CPUThreshold > 0 && smp.cpu >= c.CPUThreshold {
+			issues = append(issues, fmt.Sprintf("CPU %.1f%% ≥ 阈值 %.0f%%", smp.cpu, c.CPUThreshold))
+		}
+		if c.MemThreshold > 0 && smp.mem >= c.MemThreshold {
+			issues = append(issues, fmt.Sprintf("内存 %.1f%% ≥ 阈值 %.0f%%", smp.mem, c.MemThreshold))
+		}
+		a.Data = fmt.Sprintf("cpu=%.1f%% mem=%.1f%%", smp.cpu, smp.mem)
+		if len(issues) > 0 {
+			a.OK = false
+			a.Message = strings.Join(issues, "; ")
+		} else {
+			a.OK = true
+			a.Message = fmt.Sprintf("CPU %.1f%% / 内存 %.1f%%", smp.cpu, smp.mem)
+			var lim []string
+			if c.CPUThreshold > 0 {
+				lim = append(lim, fmt.Sprintf("CPU %.0f%%", c.CPUThreshold))
+			}
+			if c.MemThreshold > 0 {
+				lim = append(lim, fmt.Sprintf("内存 %.0f%%", c.MemThreshold))
+			}
+			if len(lim) > 0 {
+				a.Message += "（阈值 " + strings.Join(lim, " / ") + "）"
+			}
+		}
+		out = append(out, a)
+	}
+	// 稳定顺序（报告与告警顺序一致）：按节点名排序
+	sort.Slice(out, func(i, j int) bool { return out[i].Node < out[j].Node })
+	if len(out) == 0 {
+		return []store.Anomaly{{Check: "node", Cluster: c.Cluster, OK: false, Message: "没有匹配的节点"}}
+	}
+	return out
 }
 
 // checkHealth 检查服务健康（running/desired/healthy）。
@@ -835,7 +943,15 @@ func (s *Service) deliverReport(ctx context.Context, p *store.Patrol, report str
 	if cfg.Mode == "anomaly" && failCount == 0 {
 		return ""
 	}
-	title := fmt.Sprintf("巡检报告「%s」：正常 %d / 异常 %d", p.Name, okCount, failCount)
+	// 标题：{年}年{月}月{日}日{流程名}报告：正常 X / 异常 Y。日期按巡检调度
+	// 时区取（容器 TZ=UTC 时直接用 Local/UTC 会在凌晨跨日算错）。
+	loc := s.loc
+	if loc == nil {
+		loc = time.Local
+	}
+	now := time.Now().In(loc)
+	title := fmt.Sprintf("%d年%d月%d日%s报告：正常 %d / 异常 %d",
+		now.Year(), int(now.Month()), now.Day(), p.Name, okCount, failCount)
 	// 富文本投递：飞书渠道渲染为 post 富文本（明细逐行排版），其余渠道纯文本
 	if err := s.notify.SendRich(ctx, cfg.ChannelIDs, title, report); err != nil {
 		return "deliver report: " + err.Error()

@@ -14,9 +14,20 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	_ "time/tzdata" // 内嵌 IANA 时区库：卡片时间不依赖容器 /usr/share/zoneinfo
 
 	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/store"
 )
+
+// displayLoc 平台业务时区（北京时间）。容器内 TZ 是 UTC，用 Local() 渲染
+// 卡片「时间」会慢 8 小时；LoadLocation 失败时退回固定 +08:00，保证任何
+// 环境下显示的都是北京时间。
+var displayLoc = func() *time.Location {
+	if loc, err := time.LoadLocation("Asia/Shanghai"); err == nil {
+		return loc
+	}
+	return time.FixedZone("UTC+8", 8*3600)
+}()
 
 // ErrNotFound 渠道/策略不存在。
 type ErrNotFound struct{ Kind, ID string }
@@ -400,7 +411,7 @@ func (s *Service) alertCard(alert *store.Alert, subject string) map[string]any {
 		map[string]any{"tag": "div", "text": md("**摘要:** %s", alertSummary(alert))},
 		map[string]any{"tag": "div", "text": md("**详情:** %s", alertDetail(alert, subject))},
 		map[string]any{"tag": "hr"},
-		map[string]any{"tag": "div", "text": md("**时间:** %s", alert.LastTS.Local().Format("2006-01-02 15:04:05"))},
+		map[string]any{"tag": "div", "text": md("**时间:** %s", alert.LastTS.In(displayLoc).Format("2006-01-02 15:04:05"))},
 	}
 	return map[string]any{
 		"config": map[string]any{"wide_screen_mode": true},

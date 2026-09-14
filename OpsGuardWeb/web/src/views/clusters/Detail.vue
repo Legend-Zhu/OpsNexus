@@ -56,7 +56,7 @@
                 </div>
               </div>
               <div class="node-foot">
-                <span class="og-dim">容器 {{ n.containerCount ?? 0 }}</span>
+                <span class="og-dim">运行容器 {{ n.containerCount ?? 0 }}</span>
                 <el-tag size="small" :type="n.reachable ? 'success' : 'danger'" effect="plain">
                   {{ n.reachable ? '可达' : '不可达' }}
                 </el-tag>
@@ -77,7 +77,7 @@
               <el-descriptions-item label="状态">{{ currentNode.state }} / {{ currentNode.availability }}</el-descriptions-item>
               <el-descriptions-item label="CPU 核数">{{ currentNode.cpuCores ?? '—' }}</el-descriptions-item>
               <el-descriptions-item label="内存总量">{{ fmtBytes(currentNode.memBytes) }}</el-descriptions-item>
-              <el-descriptions-item label="容器数">{{ currentNode.containerCount ?? '—' }}</el-descriptions-item>
+              <el-descriptions-item label="运行容器">{{ currentNode.containerCount ?? '—' }}</el-descriptions-item>
               <el-descriptions-item label="地址">{{ currentNode.addr }}</el-descriptions-item>
             </el-descriptions>
 
@@ -120,7 +120,7 @@
               </el-tab-pane>
 
               <!-- 节点全部容器（含 standalone，如 r-nacos） -->
-              <el-tab-pane :label="`容器 (${containers.length})`" name="containers">
+              <el-tab-pane :label="`容器 (运行 ${runningContainerCount}/${containers.length})`" name="containers">
                 <div class="drawer-toolbar">
                   <span class="og-dim">节点上的全部容器（swarm 任务 + 直接 docker run 的 standalone）</span>
                   <el-button size="small" :icon="Refresh" @click="loadContainers">刷新</el-button>
@@ -725,6 +725,8 @@ const pagedProcesses = computed(() => {
 const containers = ref<ContainerInfo[]>([])
 const containersLoading = ref(false)
 const procsLoading = ref(false)
+// 运行中的容器数（抽屉页签标题用；列表本身含已停止容器，带状态标签）
+const runningContainerCount = computed(() => containers.value.filter((c) => c.state === 'running').length)
 
 // 工作负载（swarm 行点详情/缩放时反查原始 Workload 对象）
 const workloads = ref<Workload[]>([])

@@ -448,6 +448,26 @@ checks:
 			t.Fatalf("invalid flow accepted: %q", bad)
 		}
 	}
+
+	// node（宿主机资源）：阈值可选（全 0 = 只记录数值不判定），node 限定单节点。
+	nodeFlow := `
+name: x
+checks:
+  - type: node
+    cluster: dev
+    cpu_threshold: 85
+    mem_threshold: 90
+    node: web1
+  - type: node
+    cluster: dev
+`
+	nf, err := ParseFlow(nodeFlow)
+	if err != nil {
+		t.Fatalf("node checks rejected: %v", err)
+	}
+	if nf.Checks[0].Node != "web1" || nf.Checks[0].MemThreshold != 90 || nf.Checks[1].CPUThreshold != 0 {
+		t.Fatalf("unexpected node checks: %+v", nf.Checks)
+	}
 }
 
 // TestClosedLoop 巡检闭环：异常转告警（新建→持续→恢复）+ 报告按设置投递。

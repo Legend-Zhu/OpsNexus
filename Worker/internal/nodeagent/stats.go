@@ -39,8 +39,8 @@ type StatsResp struct {
 	HostMemTotal   uint64          `json:"hostMemTotalBytes,omitempty"`
 	HostMemUsed    uint64          `json:"hostMemUsedBytes,omitempty"`
 	HostCPUCores   int             `json:"hostCpuCores,omitempty"`
-	// ContainerCount is the TOTAL number of containers on the node (swarm
-	// tasks + standalone docker run containers), from docker ps -a.
+	// ContainerCount is the number of RUNNING containers on the node (swarm
+	// tasks + standalone docker run containers; state == "running" only).
 	ContainerCount int `json:"containerCount,omitempty"`
 }
 
@@ -140,7 +140,14 @@ func (a *API) LocalStats(ctx context.Context) (StatsResp, error) {
 	}
 	// Total container count (incl. standalone docker run containers).
 	if all, err := a.cli.ListAllContainers(ctx); err == nil {
-		resp.ContainerCount = len(all)
+		// Running only: stopped/shutdown task leftovers that swarm keeps for
+		// GC would otherwise inflate the count (a node showing 4 when only 1
+		// is actually running).
+		for _, c := range all {
+			if c.State == "running" {
+				resp.ContainerCount++
+			}
+		}
 	}
 
 	a.putStatsCache(&resp)
@@ -197,7 +204,7 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) {
 
 // HostStatsResp is the lightweight host-only resource snapshot (no per-
 // container breakdown). The streaming node-card path (WatchNodeStats → SSE)
-// only needs host CPU/mem + the total container count; the full LocalStats
+// only needs host CPU/mem + the running container count; the full LocalStats
 // per-container double-snapshot is O(N) ContainerStats calls that blocks
 // 10-20s on container-heavy (k8s) nodes, so the stream uses this path.
 type HostStatsResp struct {
@@ -210,7 +217,7 @@ type HostStatsResp struct {
 	ContainerCount int     `json:"containerCount,omitempty"`
 }
 
-// HostStats collects only the host-level CPU/memory + total container count.
+// HostStats collects only the host-level CPU/memory + running container count.
 // Unlike LocalStats it skips the per-container ContainerStats double-snapshot
 // (the slow O(N) part), reading just /proc + a single container-count call, so
 // it returns in ~1s regardless of how many containers the node runs. Backs
@@ -239,7 +246,14 @@ func (a *API) HostStats(ctx context.Context) (HostStatsResp, error) {
 		resp.HostCPUCores = cores
 	}
 	if all, err := a.cli.ListAllContainers(ctx); err == nil {
-		resp.ContainerCount = len(all)
+		// Running only: stopped/shutdown task leftovers that swarm keeps for
+		// GC would otherwise inflate the count (a node showing 4 when only 1
+		// is actually running).
+		for _, c := range all {
+			if c.State == "running" {
+				resp.ContainerCount++
+			}
+		}
 	}
 	a.putHostStatsCache(&resp)
 	return resp, nil

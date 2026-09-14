@@ -8,9 +8,10 @@
 // recover and notify (渠道推送) through the exact same path as Worker monitor
 // events; no Worker-side config is pushed (unlike AlertRule).
 //
-// Alert identity: service = "node/<hostname>", type = resource_over — cpu 和
-// 内存超限聚合同一条告警（与 Worker rescheck 的 (cluster, service, type)
-// 聚合语义一致），恢复事件按 service 整体关闭。
+// Alert identity: service = "node/<IP>"（addr 缺失退回 hostname），type =
+// resource_over — cpu 和内存超限聚合同一条告警（与 Worker rescheck 的
+// (cluster, service, type) 聚合语义一致），恢复事件按 service 整体关闭。
+// 告警对象对人展示 IP（运维第一线索），hostname 保留在事件 Detail。
 package nodemon
 
 import (
@@ -52,16 +53,17 @@ type Service struct {
 	running bool
 }
 
-// nodeState 单节点单指标的运行状态（翻转检测）。hostname 记录最近一次采样
-// 时的节点名，孤儿清理补发恢复事件时构造 service 名用。
+// nodeState 单节点单指标的运行状态（翻转检测）。target 记录告警对象后缀
+// （IP 优先，hostname 兜底），孤儿清理补发恢复事件时构造 service 名用。
 type nodeState struct {
-	hostname string
-	over     bool
+	target string
+	over   bool
 }
 
 // nodeSample 一次流式采样里某节点的宿主机快照。
 type nodeSample struct {
 	hostname   string
+	addr       string // 节点 IP（swarm Status.Addr）；告警对象用它，空则退回 hostname
 	reachable  bool
 	cpuPercent float64
 	memPercent float64
@@ -159,7 +161,7 @@ func (s *Service) runCycle(ctx context.Context) {
 		}
 		if !activeClusters[parts[0]] {
 			if st.over {
-				orphans = append(orphans, [2]string{parts[0], "node/" + st.hostname})
+				orphans = append(orphans, [2]string{parts[0], "node/" + st.target})
 			}
 			delete(s.states, k)
 		}
@@ -190,6 +192,7 @@ func (s *Service) sampleCluster(ctx context.Context, clusterName string, nm *sto
 	}
 
 	hostnames := map[string]string{} // nodeID -> hostname（init 全量清单）
+	addrs := map[string]string{}     // nodeID -> 节点 IP（告警对象后缀用）
 	samples := map[string]nodeSample{}
 	initSeen := false
 	for {
@@ -201,8 +204,10 @@ func (s *Service) sampleCluster(ctx context.Context, clusterName string, nm *sto
 		case "init":
 			initSeen = true
 			hostnames = map[string]string{}
+			addrs = map[string]string{}
 			for _, n := range upd.GetNodes() {
 				hostnames[n.GetId()] = n.GetHostname()
+				addrs[n.GetId()] = n.GetAddr()
 			}
 		case "node":
 			id := upd.GetNodeId()
@@ -212,6 +217,7 @@ func (s *Service) sampleCluster(ctx context.Context, clusterName string, nm *sto
 			}
 			samples[id] = nodeSample{
 				hostname:   host,
+				addr:       addrs[id],
 				reachable:  upd.GetReachable(),
 				cpuPercent: upd.GetCpuPercent(),
 				memPercent: upd.GetMemPercent(),
@@ -260,15 +266,19 @@ func (s *Service) evaluate(clusterName string, nm *store.NodeMonitoring, hostnam
 				st = &nodeState{}
 				s.states[key] = st
 			}
-			st.hostname = smp.hostname
+			target := smp.addr
+			if target == "" {
+				target = smp.hostname
+			}
+			st.target = target
 			transition := over != st.over
 			st.over = over
 			s.mu.Unlock()
 			if !transition {
 				continue
 			}
-			service := "node/" + smp.hostname
-			detail := fmt.Sprintf("node=%s host cpu=%.1f%% mem=%.1f%%", id, smp.cpuPercent, smp.memPercent)
+			service := "node/" + target
+			detail := fmt.Sprintf("node=%s host=%s cpu=%.1f%% mem=%.1f%%", id, smp.hostname, smp.cpuPercent, smp.memPercent)
 			if over {
 				s.emit(clusterName, service, store.EventResourceOver, store.LevelWarn,
 					fmt.Sprintf("宿主机 %s 占用 %.1f%% ≥ 阈值 %d%%", metricLabel(m.metric), m.value, m.threshold), detail)
@@ -293,7 +303,7 @@ func (s *Service) evaluate(clusterName string, nm *store.NodeMonitoring, hostnam
 				continue
 			}
 			if st.over {
-				removed = append(removed, [2]string{"node/" + st.hostname, k})
+				removed = append(removed, [2]string{"node/" + st.target, k})
 			}
 		}
 		delete(s.states, k)

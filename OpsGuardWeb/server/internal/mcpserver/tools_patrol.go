@@ -17,10 +17,13 @@ const patrolYAMLSkeleton = `steps are free-form; YAML shape:
 vars: {svc: gateway}
 checks:
   - name: cpu
-    type: resource            # resource|health|port|http|process|flow
+    type: resource            # resource|node|health|port|http|process|flow
     cluster: prod
     service: ${svc}
     cpu_threshold: 85         # mem_threshold: 90
+  - type: node                # 宿主机整体 CPU/内存（逐节点，阈值可选）
+    cluster: prod
+    cpu_threshold: 85         # mem_threshold: 90；node: <hostname> 限定单节点
   - name: mysql-port          # name = object label shown in reports/alerts
     type: port
     cluster: prod

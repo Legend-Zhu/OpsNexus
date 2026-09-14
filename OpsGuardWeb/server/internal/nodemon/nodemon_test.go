@@ -56,6 +56,34 @@ func TestEvaluateTransitionsOnce(t *testing.T) {
 	}
 }
 
+// 告警对象后缀优先用节点 IP（addr），hostname 兜底——对象对人直接给 IP，
+// hostname 留在事件 Detail。
+func TestEvaluateTargetPrefersAddr(t *testing.T) {
+	svc, st := newTestService(t)
+	nm := &store.NodeMonitoring{Enabled: true, CPUThreshold: 90}
+
+	// 带 addr：告警键为 node/<IP>，不再以 hostname 建键。
+	svc.evaluate("prod", nm, map[string]string{"n1": "web1"}, map[string]nodeSample{
+		"n1": {hostname: "web1", addr: "10.60.185.66", reachable: true, cpuPercent: 95},
+	})
+	a, _ := st.GetAlert(store.AlertID("prod", "node/10.60.185.66", store.EventResourceOver))
+	if a == nil || a.Status != store.AlertActive {
+		t.Fatalf("expected alert keyed by IP, got %+v", a)
+	}
+	if a, _ := st.GetAlert(store.AlertID("prod", "node/web1", store.EventResourceOver)); a != nil {
+		t.Fatalf("hostname-keyed alert should not exist when addr present, got %+v", a)
+	}
+
+	// addr 缺失：退回 hostname。
+	svc.evaluate("prod2", nm, map[string]string{"n1": "web1"}, map[string]nodeSample{
+		"n1": {hostname: "web1", reachable: true, cpuPercent: 95},
+	})
+	a, _ = st.GetAlert(store.AlertID("prod2", "node/web1", store.EventResourceOver))
+	if a == nil || a.Status != store.AlertActive {
+		t.Fatalf("expected hostname fallback alert, got %+v", a)
+	}
+}
+
 func TestEvaluateUnreachableAndDisabledMetric(t *testing.T) {
 	svc, st := newTestService(t)
 	// 只配 CPU 阈值：内存再高也不触发。
