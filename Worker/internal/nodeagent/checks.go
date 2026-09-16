@@ -20,7 +20,8 @@ import (
 	"time"
 )
 
-// checkTimeoutMax 单次探测超时上限（manager NodeClient 总预算 15s 内）。
+// checkTimeoutMax 单次探测（port/http）超时上限。flow 事务探测步数不定，
+// 单步上限更高，见 flowcheck.go 的 flowTimeoutMax。
 const checkTimeoutMax = 10 * time.Second
 
 // ---- port check ----

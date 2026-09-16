@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // loginMock 模拟「登录拿 token → 带 token 访问业务接口」的目标系统。
@@ -128,5 +129,30 @@ func TestSubstituteVars(t *testing.T) {
 	}
 	if _, err = substituteVars("{{missing}}", nil); err == nil {
 		t.Fatal("missing var should error")
+	}
+}
+
+// checkFlowTimeout：默认 3s；上限 flowTimeoutMax（30s/步，比 port/http 的
+// 10s 宽，事务链路可能含认证/加密等慢环节）；超限与非法值拒绝。
+func TestCheckFlowTimeout(t *testing.T) {
+	d, err := checkFlowTimeout("")
+	if err != nil || d != 3*time.Second {
+		t.Fatalf("empty timeout: got %v, %v; want 3s, nil", d, err)
+	}
+	d, err = checkFlowTimeout("25s")
+	if err != nil || d != 25*time.Second {
+		t.Fatalf("25s: got %v, %v; want 25s, nil", d, err)
+	}
+	if _, err := checkFlowTimeout("31s"); err == nil {
+		t.Fatal("31s must exceed flowTimeoutMax and be rejected")
+	}
+	if _, err := checkFlowTimeout("10s"); err != nil {
+		t.Fatalf("10s must stay valid for flow: %v", err)
+	}
+	if _, err := checkFlowTimeout("0s"); err == nil {
+		t.Fatal("0s must be rejected")
+	}
+	if _, err := checkFlowTimeout("bogus"); err == nil {
+		t.Fatal("bogus duration must be rejected")
 	}
 }

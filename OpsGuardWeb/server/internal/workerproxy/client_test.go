@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"testing"
+	"time"
 
 	pb "gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy/pb"
 
@@ -155,4 +156,27 @@ func (m *nodeStatsServer) NodeStats(context.Context, *pb.Empty) (*pb.NodeStatsRe
 			MemUsage: 1048576, MemLimit: 5242880,
 		}},
 	}, nil
+}
+
+// --- flow 预算：步数×每步超时+余量，封顶 2 分钟 ---
+
+func TestFlowBudget(t *testing.T) {
+	cases := []struct {
+		name string
+		req  FlowCheckRequest
+		want time.Duration
+	}{
+		{"default single step", FlowCheckRequest{Steps: []FlowStep{{}}}, 3*time.Second + 5*time.Second},
+		{"default two steps", FlowCheckRequest{Steps: []FlowStep{{}, {}}}, 6*time.Second + 5*time.Second},
+		{"explicit per-step", FlowCheckRequest{Timeout: "20s", Steps: []FlowStep{{}, {}}}, 40*time.Second + 5*time.Second},
+		{"per-step clamped to 30s", FlowCheckRequest{Timeout: "120s", Steps: []FlowStep{{}}}, 30*time.Second + 5*time.Second},
+		{"no steps treated as one", FlowCheckRequest{}, 3*time.Second + 5*time.Second},
+		{"total capped at 2m", FlowCheckRequest{Timeout: "30s", Steps: []FlowStep{{}, {}, {}, {}, {}}}, 2 * time.Minute},
+		{"invalid timeout falls back to default", FlowCheckRequest{Timeout: "bogus", Steps: []FlowStep{{}}}, 3*time.Second + 5*time.Second},
+	}
+	for _, tc := range cases {
+		if got := flowBudget(tc.req); got != tc.want {
+			t.Errorf("%s: flowBudget = %v, want %v", tc.name, got, tc.want)
+		}
+	}
 }

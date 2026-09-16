@@ -77,7 +77,7 @@ type probeFlowIn struct {
 	Cluster string            `json:"cluster" description:"Cluster name"`
 	Steps   []probeFlowStepIn `json:"steps" description:"1-10 steps, executed in order"`
 	Vars    map[string]string `json:"vars,omitempty" description:"Initial variables"`
-	Timeout string            `json:"timeout,omitempty" description:"Overall timeout (e.g. 15s)"`
+	Timeout string            `json:"timeout,omitempty" description:"Per-step timeout (default 3s, max 30s/step)"`
 	Node    string            `json:"node,omitempty" description:"Launch from this node (empty = manager)"`
 }
 

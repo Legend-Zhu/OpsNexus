@@ -132,10 +132,47 @@ func grpcTarget(baseURL string) string {
 // callCtx attaches the bearer token as gRPC metadata and returns ctx with the
 // per-client timeout applied (default 30s, matching the previous HTTP client).
 func (c *Client) callCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(c.authCtx(ctx), 30*time.Second)
+}
+
+// authCtx attaches the bearer token as gRPC metadata.
+func (c *Client) authCtx(ctx context.Context) context.Context {
 	if c.token != "" {
 		ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+c.token)
 	}
-	return context.WithTimeout(ctx, 30*time.Second)
+	return ctx
+}
+
+// flowTimeoutMaxPerStep flow 每步超时上限，与 Worker nodeagent 的
+// flowTimeoutMax 保持一致（30s）。
+const flowTimeoutMaxPerStep = 30 * time.Second
+
+// flowBudget 估算一次 flow 事务探测的 gRPC 预算：每步超时（默认 3s，上限
+// flowTimeoutMaxPerStep）× 步数 + 5s 传输余量，封顶 2 分钟。flow 的总时长
+// 随步数增长，不能套用 callCtx 的固定 30s。
+func flowBudget(req FlowCheckRequest) time.Duration {
+	perStep := 3 * time.Second
+	if d, err := time.ParseDuration(req.Timeout); err == nil && d > 0 {
+		perStep = d
+	}
+	if perStep > flowTimeoutMaxPerStep {
+		perStep = flowTimeoutMaxPerStep
+	}
+	n := len(req.Steps)
+	if n < 1 {
+		n = 1
+	}
+	budget := perStep*time.Duration(n) + 5*time.Second
+	if budget > 2*time.Minute {
+		budget = 2 * time.Minute
+	}
+	return budget
+}
+
+// flowCallCtx is callCtx with a per-request budget sized from the flow's
+// steps × per-step timeout instead of the flat 30s.
+func (c *Client) flowCallCtx(ctx context.Context, req FlowCheckRequest) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(c.authCtx(ctx), flowBudget(req))
 }
 
 // wrapErr converts a gRPC error into *ErrUnreachable so the caller's health
@@ -509,7 +546,7 @@ func (c *Client) CheckHTTP(ctx context.Context, nodeID string, req HTTPCheckRequ
 
 // CheckFlow 从指定节点发起多步 HTTP 事务探测。
 func (c *Client) CheckFlow(ctx context.Context, nodeID string, req FlowCheckRequest) (FlowCheckResult, error) {
-	cctx, cancel := c.callCtx(ctx)
+	cctx, cancel := c.flowCallCtx(ctx, req)
 	defer cancel()
 	var steps []*pb.FlowStep
 	for _, s := range req.Steps {

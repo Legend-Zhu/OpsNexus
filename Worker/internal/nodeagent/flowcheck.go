@@ -29,11 +29,16 @@ type flowStepReq struct {
 	Extract      map[string]string `json:"extract,omitempty"`      // var -> "$.json.path" 或 "re:正则(首个捕获组)"
 }
 
+// flowTimeoutMax flow 单步请求超时上限（port/http 单探上限 10s；事务多步、
+// 目标链路可能含认证/加密等慢环节，单步放宽到 30s）。manager 侧按
+// 步数×单步超时给 gRPC 预算，整个事务的总时长由调用方 ctx 封顶。
+const flowTimeoutMax = 30 * time.Second
+
 // flowReq 多步探测请求。
 type flowReq struct {
 	Steps   []flowStepReq     `json:"steps"`
 	Vars    map[string]string `json:"vars,omitempty"`
-	Timeout string            `json:"timeout,omitempty"` // 每步请求超时（默认 3s，上限 10s）
+	Timeout string            `json:"timeout,omitempty"` // 每步请求超时（默认 3s，上限 30s）
 }
 
 // flowStepResp 单步结果（不含提取值，防 token 泄漏）。
@@ -55,6 +60,21 @@ type flowResp struct {
 	LatencyMS  int64          `json:"latencyMs"`
 }
 
+// checkFlowTimeout 解析 flow 每步超时（默认 3s，上限 flowTimeoutMax）。
+func checkFlowTimeout(s string) (time.Duration, error) {
+	if s == "" {
+		return 3 * time.Second, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("timeout: %w", err)
+	}
+	if d <= 0 || d > flowTimeoutMax {
+		return 0, fmt.Errorf("timeout must be within (0, %s]", flowTimeoutMax)
+	}
+	return d, nil
+}
+
 // checkFlow handles POST /api/v1/local/check/flow。
 func (a *API) checkFlow(w http.ResponseWriter, r *http.Request) {
 	var req flowReq
@@ -66,7 +86,7 @@ func (a *API) checkFlow(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errEmpty("steps"))
 		return
 	}
-	timeout, err := checkTimeout(req.Timeout)
+	timeout, err := checkFlowTimeout(req.Timeout)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

@@ -27,6 +27,10 @@ type NodeClient struct {
 	// minutes (large layers over the registry tunnel), so they are bounded by
 	// the request context instead.
 	hcPull *http.Client
+	// hcFlow likewise has no client-side timeout: a flow transaction's total
+	// duration is steps × per-step timeout, budgeted by the manager's gRPC
+	// context and carried through to the node agent via the request context.
+	hcFlow *http.Client
 }
 
 // NewNodeClient builds a client for a node worker at the given address
@@ -50,6 +54,7 @@ func NewNodeClient(addr, token string, port ...string) *NodeClient {
 		base:   base,
 		hc:     &http.Client{Timeout: 15 * time.Second},
 		hcPull: &http.Client{},
+		hcFlow: &http.Client{},
 		token:  token,
 	}
 }
@@ -329,9 +334,12 @@ func (n *NodeClient) CheckHTTP(ctx context.Context, req HTTPCheckRequest) (HTTPC
 }
 
 // CheckFlow runs a multi-step HTTP transaction probe from the node worker.
+// Unlike the single-probe calls it uses hcFlow (no fixed client timeout):
+// the overall budget arrives via ctx from the manager, which sizes it from
+// the request's steps × per-step timeout.
 func (n *NodeClient) CheckFlow(ctx context.Context, req FlowCheckRequest) (FlowCheckResult, error) {
 	var out FlowCheckResult
-	if err := n.postJSON(ctx, "/api/v1/local/check/flow", req, &out); err != nil {
+	if err := n.postJSONFlow(ctx, "/api/v1/local/check/flow", req, &out); err != nil {
 		return FlowCheckResult{}, err
 	}
 	return out, nil
@@ -516,6 +524,32 @@ func (n *NodeClient) postJSONPull(ctx context.Context, path string, body any, ou
 	req.Header.Set("Content-Type", "application/json")
 	n.withAuth(req)
 	resp, err := n.hcPull.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("node api %s: %s", path, errBody(data))
+	}
+	return json.Unmarshal(data, out)
+}
+
+// postJSONFlow is postJSON over hcFlow: no fixed client timeout, bounded by
+// the caller's context (the manager's flow budget), since a transaction's
+// total duration is steps × per-step timeout.
+func (n *NodeClient) postJSONFlow(ctx context.Context, path string, body any, out any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.base+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	n.withAuth(req)
+	resp, err := n.hcFlow.Do(req)
 	if err != nil {
 		return err
 	}

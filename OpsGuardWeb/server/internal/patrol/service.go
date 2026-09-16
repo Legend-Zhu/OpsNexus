@@ -57,7 +57,8 @@ type Check struct {
 	// process 检查（宿主机进程发现，如 java / redis-server）
 	Filter   string `yaml:"filter,omitempty"`    // 名称/cmdline 子串（大小写不敏感）
 	MinCount int    `yaml:"min_count,omitempty"` // 每节点最少匹配数（默认 1，少于即异常）
-	// port/http/flow 探测超时（如 3s，默认 3s）
+	// port/http/flow 探测超时（如 3s，默认 3s；flow 为每步超时，单步上限
+	// 30s，总预算 = 步数×每步超时+余量封顶 2 分钟；port/http 单探上限 10s）
 	Timeout string `yaml:"timeout,omitempty"`
 	// flow 检查（多步 HTTP 事务，如 登录→验证会话）
 	// Name 检查项对象名：flow 必填（事务名）；port/http 可选（对象/业务名，
