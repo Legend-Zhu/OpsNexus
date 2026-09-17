@@ -72,6 +72,7 @@
           <el-step title="通知发送" :description="detailRow.notify_count ? `已推送 ${detailRow.notify_count} 次` : '未推送'" />
           <el-step
             title="认领处置"
+            :status="claimStatus"
             :description="detailRow.acked_at ? `${detailRow.acked_by || ''} ${formatTime(detailRow.acked_at)}` : detailRow.status === 'recovered' ? '未认领' : '待认领'"
           />
           <el-step title="恢复闭环" :description="detailRow.recovered_at ? formatTime(detailRow.recovered_at) : '未恢复'" />
@@ -99,7 +100,8 @@
           <el-tag v-if="detailRow.investigations" size="small" type="success" effect="plain">
             已排查 ×{{ detailRow.investigations }}
           </el-tag>
-          <el-tag v-else size="small" type="info" effect="plain">未排查</el-tag>
+          <!-- 排查是只对未闭环告警有意义的待办提示，已恢复不再挂「未排查」 -->
+          <el-tag v-else-if="detailRow.status !== 'recovered'" size="small" type="info" effect="plain">未排查</el-tag>
           <el-tag size="small" :type="statusTag(detailRow.status)">{{ statusText(detailRow.status) }}</el-tag>
         </div>
 
@@ -157,6 +159,15 @@ const loopStep = computed(() => {
   const r = detailRow.value
   if (!r) return 0
   return 1 + (r.notify_count ? 1 : 0) + (r.status !== 'active' ? 1 : 0) + (r.status === 'recovered' ? 1 : 0)
+})
+
+// 认领步骤按事实渲染：有认领记录才算完成；未认领即恢复（自动/巡检/人工均可直达）
+// 属旁路跳过，灰显而非复用"完成"样式。恢复来源未落库（P2 RecoveredBy），文案不写"自动"。
+const claimStatus = computed(() => {
+  const r = detailRow.value
+  if (!r) return 'wait'
+  if (r.acked_at) return 'success'
+  return r.status === 'recovered' ? 'wait' : ''
 })
 
 function openDetail(row: Alert) {
