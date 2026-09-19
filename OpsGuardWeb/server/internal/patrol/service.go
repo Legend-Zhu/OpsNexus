@@ -29,6 +29,9 @@ type Flow struct {
 	Description string  `yaml:"description,omitempty"`
 	Checks      []Check `yaml:"checks"`
 	Report      struct {
+		// 模式：空 = 生成报告（默认）；"off" = 不生成不投递（高频拨测任务
+		// 静默跑，异常信号只走告警通知）。
+		Mode   string `yaml:"mode,omitempty"`
 		Model  string `yaml:"model,omitempty"`
 		Prompt string `yaml:"prompt,omitempty"`
 	} `yaml:"report"`
@@ -60,6 +63,12 @@ type Check struct {
 	// port/http/flow 探测超时（如 3s，默认 3s；flow 为每步超时，单步上限
 	// 30s，总预算 = 步数×每步超时+余量封顶 2 分钟；port/http 单探上限 10s）
 	Timeout string `yaml:"timeout,omitempty"`
+	// 失败重试：失败后等待 retry_interval 再试，至多 retry 次，以最后一次
+	// 结果为准（任一次成功即通过）。用于抑制偶发抖动误报；0 = 不重试。
+	Retry int `yaml:"retry,omitempty"`
+	// 重试间隔（如 30s、1m；retry > 0 时默认 1m，上限 2m）。计入 run 时长，
+	// 注意与调度周期保持余量。
+	RetryInterval string `yaml:"retry_interval,omitempty"`
 	// flow 检查（多步 HTTP 事务，如 登录→验证会话）
 	// Name 检查项对象名：flow 必填（事务名）；port/http 可选（对象/业务名，
 	// 报告与告警里随地址展示，如 核心数据库(10.0.0.11:3306)）
@@ -149,6 +158,21 @@ func ParseFlow(yamlText string) (*Flow, error) {
 				return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].timeout invalid: %v", i, err)}
 			}
 		}
+		if c.Retry < 0 || c.Retry > 3 {
+			return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].retry must be 0-3", i)}
+		}
+		if c.RetryInterval != "" {
+			if d, err := time.ParseDuration(c.RetryInterval); err != nil {
+				return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].retry_interval invalid: %v", i, err)}
+			} else if d > 2*time.Minute {
+				return nil, ErrInvalidFlow{fmt.Sprintf("checks[%d].retry_interval must be <= 2m", i)}
+			}
+		}
+	}
+	switch f.Report.Mode {
+	case "", "off":
+	default:
+		return nil, ErrInvalidFlow{fmt.Sprintf("report.mode must be empty or off, got %q", f.Report.Mode)}
 	}
 	return &f, nil
 }
@@ -367,8 +391,12 @@ func (s *Service) Run(ctx context.Context, patrolID string) (*store.PatrolRun, e
 	// 巡检异常转告警（新增/复发通知，恢复自动关闭；失败不阻断巡检）
 	s.syncAlerts(ctx, p, run)
 
-	// 报告阶段（AI 可用时生成，否则保底文本）
-	report := s.buildReport(p, flow, anomalies)
+	// 报告阶段（AI 可用时生成，否则保底文本；report.mode=off 的高频拨测
+	// 任务不生成不投递，异常信号只走告警通知）
+	var report string
+	if flow.Report.Mode != "off" {
+		report = s.buildReport(p, flow, anomalies)
+	}
 	if report != "" {
 		rep := &store.Report{
 			ID:          run.ID,
@@ -407,7 +435,43 @@ func (s *Service) runChecks(ctx context.Context, flow *Flow) []store.Anomaly {
 	return out
 }
 
+// runCheck 执行单个检查项；配置 retry 时，失败后等待 retry_interval 重试
+//（至多 retry 次，间隔期间监听 ctx 取消），以最后一次结果为准——任一次
+// 成功即算通过，抑制偶发抖动误报。
 func (s *Service) runCheck(ctx context.Context, c Check) []store.Anomaly {
+	attempts := 1
+	if c.Retry > 0 {
+		attempts += c.Retry
+	}
+	interval := time.Minute
+	if c.RetryInterval != "" {
+		if d, err := time.ParseDuration(c.RetryInterval); err == nil && d > 0 {
+			interval = d
+		}
+	}
+	out := s.execCheck(ctx, c)
+	for i := 1; i < attempts && hasFailure(out); i++ {
+		select {
+		case <-ctx.Done():
+			return out
+		case <-time.After(interval):
+		}
+		out = s.execCheck(ctx, c)
+	}
+	return out
+}
+
+// hasFailure 异常集合里是否存在失败项。
+func hasFailure(as []store.Anomaly) bool {
+	for _, a := range as {
+		if !a.OK {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) execCheck(ctx context.Context, c Check) []store.Anomaly {
 	base := store.Anomaly{
 		Check:   c.Type + "/" + c.Service,
 		Cluster: c.Cluster,

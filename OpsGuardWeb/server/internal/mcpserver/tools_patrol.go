@@ -33,7 +33,11 @@ checks:
     type: http
     cluster: prod
     url: http://gateway:8080/health
-    expect_status: [200]`
+    expect_status: [200]
+    retry: 1                  # 失败后隔 retry_interval 重试至多 1 次（默认 1m，≤2m），仍失败才算异常
+    retry_interval: 30s
+report:
+  mode: off                   # 高频拨测任务可关报告（异常只走告警通知）；空 = 生成 AI 报告`
 
 type patrolIDIn struct {
 	ID string `json:"id" description:"Patrol id (from patrol_list)"`

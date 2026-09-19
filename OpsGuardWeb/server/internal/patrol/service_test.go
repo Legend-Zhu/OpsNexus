@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -702,4 +703,192 @@ func (m *closedLoopWorkerServer) CheckPort(_ context.Context, req *pb.CheckPortR
 		out.Error = "connection refused"
 	}
 	return out, nil
+}
+
+// retryFlowWorkerServer CheckFlow 计数 mock：前 failFirst 次调用返回失败，
+// 之后成功。用于验证检查项 retry 语义（首败重试、重试成功不算异常）。
+type retryFlowWorkerServer struct {
+	pb.UnimplementedManagementServiceServer
+	mu        sync.Mutex
+	calls     int
+	failFirst int
+}
+
+func (m *retryFlowWorkerServer) ListNodes(context.Context, *pb.Empty) (*pb.ListNodesResponse, error) {
+	return &pb.ListNodesResponse{Nodes: []*pb.Node{
+		{Id: "n1", Hostname: "h1", State: "ready", Role: "manager"},
+	}}, nil
+}
+
+func (m *retryFlowWorkerServer) CheckFlow(context.Context, *pb.CheckFlowRequest) (*pb.FlowCheckResult, error) {
+	m.mu.Lock()
+	m.calls++
+	fail := m.calls <= m.failFirst
+	m.mu.Unlock()
+	out := &pb.FlowCheckResult{Node: "h1", LatencyMs: 1}
+	if fail {
+		out.Ok = false
+		out.FailedStep = "login"
+		out.Steps = []*pb.FlowStepResult{{Name: "login", Ok: false, Error: "status 502 not 2xx"}}
+	} else {
+		out.Ok = true
+		out.Steps = []*pb.FlowStepResult{{Name: "login", Ok: true, Status: 200}}
+	}
+	return out, nil
+}
+
+func (m *retryFlowWorkerServer) callCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.calls
+}
+
+func newRetryTestPatrol(t *testing.T, wSrv *retryFlowWorkerServer) *Service {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "ogw-test"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	cs := cluster.New(st)
+	if err := st.PutCluster(&store.Cluster{Name: "dev", WorkerURL: startGRPCWorker(t, wSrv), Status: store.ClusterOnline}); err != nil {
+		t.Fatalf("put cluster: %v", err)
+	}
+	return New(st, cs, nil, nil, nil)
+}
+
+// TestCheckRetryRecoversWithRetry 首次失败、重试成功：不算异常，且重试
+// 确实发生（Worker 被调 2 次）。
+func TestCheckRetryRecoversWithRetry(t *testing.T) {
+	wSrv := &retryFlowWorkerServer{failFirst: 1}
+	svc := newRetryTestPatrol(t, wSrv)
+
+	p, err := svc.Create("retry-ok", "", "0 2 * * *", `
+name: retry-ok
+checks:
+  - type: flow
+    cluster: dev
+    name: login-probe
+    retry: 1
+    retry_interval: 10ms
+    steps:
+      - name: login
+        method: POST
+        url: http://portal/login
+`, true)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	run, err := svc.Run(context.Background(), p.ID)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	for _, a := range run.Anomalies {
+		if !a.OK {
+			t.Fatalf("retry success should clear the failure: %+v", a)
+		}
+	}
+	if wSrv.callCount() != 2 {
+		t.Fatalf("want 2 attempts (1 initial + 1 retry), got %d", wSrv.callCount())
+	}
+}
+
+// TestCheckRetryStillFails 重试后仍失败：按失败计一次异常（重试不翻倍）。
+func TestCheckRetryStillFails(t *testing.T) {
+	wSrv := &retryFlowWorkerServer{failFirst: 99}
+	svc := newRetryTestPatrol(t, wSrv)
+
+	p, err := svc.Create("retry-fail", "", "0 2 * * *", `
+name: retry-fail
+checks:
+  - type: flow
+    cluster: dev
+    name: login-probe
+    retry: 1
+    retry_interval: 10ms
+    steps:
+      - name: login
+        method: POST
+        url: http://portal/login
+`, true)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	run, err := svc.Run(context.Background(), p.ID)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	fails := 0
+	for _, a := range run.Anomalies {
+		if !a.OK {
+			fails++
+		}
+	}
+	if fails != 1 {
+		t.Fatalf("want exactly 1 failed anomaly, got %d (%+v)", fails, run.Anomalies)
+	}
+	if wSrv.callCount() != 2 {
+		t.Fatalf("want 2 attempts, got %d", wSrv.callCount())
+	}
+}
+
+// TestParseFlowRetryAndReportModeValidation retry/retry_interval/report.mode 校验。
+func TestParseFlowRetryAndReportModeValidation(t *testing.T) {
+	cases := []struct {
+		name string
+		yaml string
+		ok   bool
+	}{
+		{"retry too big", "name: x\nchecks:\n  - type: http\n    cluster: c\n    url: http://x\n    retry: 4", false},
+		{"retry negative", "name: x\nchecks:\n  - type: http\n    cluster: c\n    url: http://x\n    retry: -1", false},
+		{"bad interval", "name: x\nchecks:\n  - type: http\n    cluster: c\n    url: http://x\n    retry: 1\n    retry_interval: abc", false},
+		{"interval too long", "name: x\nchecks:\n  - type: http\n    cluster: c\n    url: http://x\n    retry: 1\n    retry_interval: 5m", false},
+		{"bad report mode", "name: x\nreport:\n  mode: always\nchecks:\n  - type: http\n    cluster: c\n    url: http://x", false},
+		{"valid", "name: x\nreport:\n  mode: off\nchecks:\n  - type: http\n    cluster: c\n    url: http://x\n    retry: 1\n    retry_interval: 30s", true},
+	}
+	for _, tc := range cases {
+		f, err := ParseFlow(tc.yaml)
+		if tc.ok && err != nil {
+			t.Fatalf("%s: unexpected error %v", tc.name, err)
+		}
+		if !tc.ok && err == nil {
+			t.Fatalf("%s: expected rejection", tc.name)
+		}
+		if tc.ok && (f.Checks[0].Retry != 1 || f.Checks[0].RetryInterval != "30s" || f.Report.Mode != "off") {
+			t.Fatalf("%s: parsed fields wrong: %+v report=%+v", tc.name, f.Checks[0], f.Report)
+		}
+	}
+}
+
+// TestReportModeOffSkipsReportGeneration report.mode=off：异常照常采集，
+// 但不生成也不落库报告（默认模式生成报告由 TestCreateAndRun 覆盖）。
+func TestReportModeOffSkipsReportGeneration(t *testing.T) {
+	svc, _ := newTestPatrol(t)
+
+	p, err := svc.Create("silent", "", "0 2 * * *", `
+name: silent
+report:
+  mode: off
+checks:
+  - type: resource
+    cluster: dev
+    service: web
+    cpu_threshold: 80
+`, true)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	run, err := svc.Run(context.Background(), p.ID)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if len(run.Anomalies) != 1 || run.Anomalies[0].OK {
+		t.Fatalf("anomalies should still be collected: %+v", run.Anomalies)
+	}
+	if run.ReportID != "" {
+		t.Fatalf("no report should be generated in mode=off, got %q", run.ReportID)
+	}
+	if rep, err := svc.st.GetReport(run.ID); err != nil || rep != nil {
+		t.Fatalf("report should not be saved: %+v err=%v", rep, err)
+	}
 }
