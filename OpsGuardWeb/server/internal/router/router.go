@@ -159,6 +159,7 @@ func New(h *api.Handlers) *gin.Engine {
 			invs.POST("", h.SaveInvestigation)
 			invs.PUT("/:id", h.UpdateInvestigation)
 			invs.GET("/:id", h.GetInvestigation)
+			invs.DELETE("/:id", h.DeleteInvestigation)
 		}
 
 		// 全局设置（巡检报告投递策略等）

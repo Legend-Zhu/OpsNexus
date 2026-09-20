@@ -47,8 +47,8 @@
       </div>
     </div>
 
-    <!-- 模型用量概览（MLOps 运营层未启用时整块隐藏） -->
-    <section v-if="usageVisible" class="card usage">
+    <!-- 模型用量概览（MLOps 运营层未启用时整块隐藏；SHOW_USAGE_OVERVIEW=false 暂时下线） -->
+    <section v-if="SHOW_USAGE_OVERVIEW && usageVisible" class="card usage">
       <header class="card-head">
         <h3>模型用量概览</h3>
         <div class="head-actions">
@@ -305,6 +305,10 @@ function animateTo(goal: number, display: { value: number }, dur = 700) {
 
 // ---------- 模型用量概览（复用 /v1/mlops/costs/*，零后端改动） ----------
 
+// 暂时下线「模型用量概览」：false 时不渲染整块、不发用量请求，
+// 下方模块自然上移；恢复展示改回 true 即可。
+const SHOW_USAGE_OVERVIEW = false
+
 // 运营层探测：mlops.enabled=false 时 /v1/mlops/* 未注册，请求落到 SPA 回退
 // 返回 HTML，get() 解析为 undefined —— 据此隐藏整个区块（与 MLOps 页一致）。
 const overview = ref<MLOpsCostsOverview | null>(null)
@@ -469,6 +473,7 @@ async function loadInvestigations() {
 }
 
 async function loadUsage() {
+  if (!SHOW_USAGE_OVERVIEW) return // 暂时隐藏：跳过用量数据请求
   const fmtDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   try {
     const [ov, tr] = await Promise.all([

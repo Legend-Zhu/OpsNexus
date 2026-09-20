@@ -129,7 +129,25 @@ func (h *Handlers) ListInvestigations(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "list investigations: "+err.Error())
 		return
 	}
+	// 列表不带对话全文（单条可达数百 KB，列表消费方只需要元信息）；
+	// 查看详情时前端按 id 调 GET /investigations/:id 拉取。
+	for _, it := range items {
+		it.Messages = ""
+	}
 	ok(c, http.StatusOK, gin.H{"items": items})
+}
+
+// DeleteInvestigation godoc: DELETE /api/v1/investigations/:id
+func (h *Handlers) DeleteInvestigation(c *gin.Context) {
+	if h.clusters == nil {
+		fail(c, http.StatusServiceUnavailable, "cluster service not initialized")
+		return
+	}
+	if err := h.clusters.DeleteInvestigation(c.Param("id")); err != nil {
+		fail(c, http.StatusInternalServerError, "delete investigation: "+err.Error())
+		return
+	}
+	ok(c, http.StatusOK, gin.H{"deleted": c.Param("id")})
 }
 
 // ListAlertInvestigations godoc: GET /api/v1/alerts/:id/investigations

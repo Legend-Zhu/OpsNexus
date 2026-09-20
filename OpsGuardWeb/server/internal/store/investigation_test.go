@@ -147,3 +147,30 @@ func TestMarkAlertInvestigated(t *testing.T) {
 		t.Fatalf("missing alert should be silent: %v", err)
 	}
 }
+
+func TestInvestigationDelete(t *testing.T) {
+	s := openTemp(t)
+
+	inv := &Investigation{Title: "t", Messages: "[{\"role\":\"user\",\"content\":\"q\"}]"}
+	if err := s.SaveInvestigation(inv); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	got, err := s.GetInvestigation(inv.ID)
+	if err != nil || got == nil {
+		t.Fatalf("get after save: (%v, %v)", got, err)
+	}
+	if err := s.DeleteInvestigation(inv.ID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if got, err := s.GetInvestigation(inv.ID); err != nil || got != nil {
+		t.Fatalf("get after delete: (%v, %v), want (nil, nil)", got, err)
+	}
+	list, err := s.ListInvestigations("", 100)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("list after delete: (%d items, %v)", len(list), err)
+	}
+	if err := s.DeleteInvestigation("inv-999999"); err != nil {
+		// 删除不存在的 key：leveldb 返回 ErrNotFound，允许直接透出
+		t.Logf("delete missing returns: %v", err)
+	}
+}

@@ -254,6 +254,7 @@ export const investigationApi = {
   get: (id: string) => get<Investigation>(`/v1/investigations/${id}`),
   list: (alertId?: string) =>
     get<{ items: Investigation[] }>('/v1/investigations', { params: alertId ? { alert_id: alertId } : {} }),
+  remove: (id: string) => del<{ deleted: string }>(`/v1/investigations/${id}`),
 }
 
 // ---- 全局设置 ----

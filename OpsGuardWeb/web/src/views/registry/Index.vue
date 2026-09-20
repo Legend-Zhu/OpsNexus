@@ -1,5 +1,5 @@
 <template>
-  <el-card shadow="never">
+  <el-card shadow="never" :header-style="{ padding: '10px 16px' }" :body-style="{ padding: '12px 16px' }">
     <template #header>
       <div class="card-header">
         <span>镜像仓库（内嵌 Registry）</span>
@@ -45,7 +45,7 @@ docker push {{ registryAddr }}/myapp:v1</pre>
       </el-collapse>
 
       <!-- 上传构建 -->
-      <el-card shadow="never" class="sub-card">
+      <el-card shadow="never" class="sub-card" :header-style="{ padding: '8px 14px' }" :body-style="{ padding: '10px 14px' }">
         <template #header>
           <span>上传构建（zip 内含 Dockerfile 与编译产物；Dockerfile 自动定位，无需指定）</span>
         </template>
@@ -126,7 +126,7 @@ docker push {{ registryAddr }}/myapp:v1</pre>
       </el-card>
 
       <!-- 镜像列表 -->
-      <el-card shadow="never" class="sub-card">
+      <el-card shadow="never" class="sub-card" :header-style="{ padding: '8px 14px' }" :body-style="{ padding: '10px 14px' }">
         <template #header>
           <div class="card-header">
             <span>镜像列表（每仓库保留最近 {{ info.retention_per_repo || '∞' }} 个 tag）</span>
@@ -218,7 +218,7 @@ const imagesLoading = ref(false)
 // 镜像列表：仓库模糊搜索 + 前端分页（数据全量在前端，仅切片展示）
 const repoKeyword = ref('')
 const page = ref(1)
-const pageSize = 10
+const pageSize = 5 // 一屏放下整页：镜像列表每页 5 条
 const filteredImages = computed(() => {
   const kw = repoKeyword.value.trim().toLowerCase()
   if (!kw) return images.value
@@ -290,7 +290,8 @@ async function loadInfo() {
 async function loadBuilds() {
   try {
     const resp = await registryApi.builds()
-    builds.value = resp.items ?? []
+    // 只展示最近 5 条，保证整页一屏放下（历史任务看「日志」回看）
+    builds.value = (resp.items ?? []).slice(0, 5)
   } catch {
     /* 忽略 */
   }
@@ -443,16 +444,16 @@ onBeforeUnmount(stopPoll)
 .pager {
   display: flex;
   justify-content: flex-end;
-  margin-top: 12px;
+  margin-top: 6px;
 }
 .mb {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 .ml {
   margin-left: 8px;
 }
 .sub-card {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 .guide h5 {
   margin: 10px 0 4px;

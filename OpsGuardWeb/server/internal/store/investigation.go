@@ -103,3 +103,14 @@ func (s *Store) ListInvestigations(alertID string, limit int) ([]*Investigation,
 	}
 	return out, nil
 }
+
+// DeleteInvestigation 按 id 删除排查记录。
+func (s *Store) DeleteInvestigation(id string) error {
+	var seq uint64
+	if _, err := fmt.Sscanf(id, "inv-%d", &seq); err != nil {
+		return fmt.Errorf("invalid investigation id %q", id)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.Delete([]byte(investigationKey(seq)), nil)
+}

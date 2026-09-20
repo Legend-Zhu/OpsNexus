@@ -589,6 +589,11 @@ func (s *Service) Investigations(alertID string, limit int) ([]*store.Investigat
 	return s.store.ListInvestigations(alertID, limit)
 }
 
+// DeleteInvestigation 按 id 删除排查会话。
+func (s *Service) DeleteInvestigation(id string) error {
+	return s.store.DeleteInvestigation(id)
+}
+
 // --- 密钥（巡检 flow 拨测账号等；列表绝不返回值） ---
 
 // SaveSecret 写入（新增或覆盖）密钥。

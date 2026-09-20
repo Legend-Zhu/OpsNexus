@@ -127,9 +127,10 @@
         <el-table-column label="时间" width="170">
           <template #default="{ row }">{{ new Date(row.updated_at).toLocaleString() }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="80">
+        <el-table-column label="操作" width="110">
           <template #default="{ row }">
             <el-button link type="primary" @click="viewHistory(row.id)">查看</el-button>
+            <el-button link type="danger" @click="removeHistory(row.id)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -449,6 +450,21 @@ async function viewHistory(id: string) {
     historyViewVisible.value = true
   } catch {
     ElMessage.error('加载历史排查失败')
+  }
+}
+
+async function removeHistory(id: string) {
+  try {
+    await ElMessageBox.confirm('删除后不可恢复，确认删除这条排查记录？', '删除排查记录', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await investigationApi.remove(id)
+    historyList.value = historyList.value.filter((x) => x.id !== id)
+    ElMessage.success('已删除')
+  } catch {
+    ElMessage.error('删除失败')
   }
 }
 
