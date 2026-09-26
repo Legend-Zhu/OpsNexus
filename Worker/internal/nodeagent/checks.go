@@ -140,12 +140,14 @@ func (a *API) checkHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !statusExpected(hresp.StatusCode, req.ExpectedStatus):
 		if len(req.ExpectedStatus) > 0 {
-			resp.Error = fmt.Sprintf("status %d not in expected %v", hresp.StatusCode, req.ExpectedStatus)
+			resp.Error = fmt.Sprintf("状态码 %d 不在预期 %v，实际响应: %s", hresp.StatusCode, req.ExpectedStatus, bodySummary(body))
 		} else {
-			resp.Error = fmt.Sprintf("status %d not 2xx", hresp.StatusCode)
+			resp.Error = fmt.Sprintf("状态码 %d 非 2xx，实际响应: %s", hresp.StatusCode, bodySummary(body))
 		}
 	case bodyRe != nil && !bodyRe.Match(body):
-		resp.Error = fmt.Sprintf("body does not match %q", req.ExpectedBody)
+		// 断言失败：目标服务失败响应通常自带人话摘要（bodySummary 优先
+		// 透传 JSON 的 msg 字段），直接作为错误——告警文案即摘要本身
+		resp.Error = bodySummary(body)
 	default:
 		resp.OK = true
 	}

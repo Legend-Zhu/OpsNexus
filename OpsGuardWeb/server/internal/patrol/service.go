@@ -436,7 +436,7 @@ func (s *Service) runChecks(ctx context.Context, flow *Flow) []store.Anomaly {
 }
 
 // runCheck 执行单个检查项；配置 retry 时，失败后等待 retry_interval 重试
-//（至多 retry 次，间隔期间监听 ctx 取消），以最后一次结果为准——任一次
+// （至多 retry 次，间隔期间监听 ctx 取消），以最后一次结果为准——任一次
 // 成功即算通过，抑制偶发抖动误报。
 func (s *Service) runCheck(ctx context.Context, c Check) []store.Anomaly {
 	attempts := 1
@@ -559,8 +559,8 @@ func (s *Service) checkNodeResource(ctx context.Context, cli *workerproxy.Client
 	hostnames := map[string]string{} // nodeID -> hostname（init 全量清单）
 	addrs := map[string]string{}     // nodeID -> 节点 IP
 	type sample struct {
-		reachable  bool
-		cpu, mem   float64
+		reachable bool
+		cpu, mem  float64
 	}
 	samples := map[string]sample{}
 	initSeen := false
@@ -679,7 +679,7 @@ func (s *Service) checkHealth(ctx context.Context, cli *workerproxy.Client, base
 // 每个失败节点一条异常；全部通过时聚合为一条正常。 ---
 
 // checkTarget 探测类检查项（port/http）的展示标识：name 为对象/业务名
-//（如 核心数据库），拼成 name(地址)；未填 name 退化为裸地址，标识不变。
+// （如 核心数据库），拼成 name(地址)；未填 name 退化为裸地址，标识不变。
 func checkTarget(name, addr string) string {
 	if name == "" {
 		return addr
@@ -822,14 +822,24 @@ func (s *Service) checkFlow(ctx context.Context, cli *workerproxy.Client, c Chec
 		if !res.OK {
 			a := base
 			a.Node = n.Hostname
+			// 步骤错误已是目标服务的人话摘要（Worker bodySummary 透传 msg），
+			// 直接作为异常消息——不再叠「节点X事务探测「Y」失败: 步骤 "Z" 失败:」
+			// 引擎框架；多步流程保留失败步骤名，多节点巡检保留节点归属。
 			detail := res.Error
 			for _, sr := range res.Steps {
 				if !sr.OK {
-					detail = fmt.Sprintf("步骤 %q 失败: %s", sr.Name, sr.Error)
+					detail = sr.Error
+					if len(c.Steps) > 1 {
+						detail = fmt.Sprintf("步骤 %q：%s", sr.Name, sr.Error)
+					}
 					break
 				}
 			}
-			a.Message = fmt.Sprintf("节点 %s 事务探测「%s」失败: %s", n.Hostname, c.Name, detail)
+			if len(targets) > 1 {
+				a.Message = fmt.Sprintf("节点 %s：%s", n.Hostname, detail)
+			} else {
+				a.Message = detail
+			}
 			a.Data = fmt.Sprintf("node=%s failed_step=%s", n.ID, res.FailedStep)
 			fails = append(fails, a)
 		}
@@ -1069,7 +1079,10 @@ func (s *Service) syncAlerts(ctx context.Context, p *store.Patrol, cur *store.Pa
 			continue
 		}
 		if created && s.notify != nil {
-			subject := fmt.Sprintf("[%s] 巡检「%s」发现异常：%s — %s", a.Cluster, p.Name, a.Check, a.Message)
+			// 精简：异常消息已自带系统/接口/原因/建议（Worker bodySummary 透传
+			// 目标服务 msg），subject 不再叠「巡检「任务」发现异常：检查项 — 」框架；
+			// [cluster] 前缀由卡片渲染层去除。
+			subject := fmt.Sprintf("[%s] %s", a.Cluster, a.Message)
 			// 通知按告警级别策略路由；upsert 可能合并了旧计数，取库里最新告警
 			if latest, err := s.st.GetAlert(alert.ID); err == nil && latest != nil {
 				alert = latest
@@ -1084,7 +1097,7 @@ func (s *Service) syncAlerts(ctx context.Context, p *store.Patrol, cur *store.Pa
 		id := store.AlertIDWithKey(a.Cluster, a.Service, store.EventPatrolFailed, a.Check+"|"+a.Node)
 		recovered, err := s.st.SetAlertStatus(id, store.AlertRecovered, "patrol")
 		if err == nil && recovered != nil && s.notify != nil {
-			subject := fmt.Sprintf("[%s] 巡检「%s」异常已恢复：%s", a.Cluster, p.Name, a.Check)
+			subject := fmt.Sprintf("[%s] 巡检恢复：%s", a.Cluster, a.Check)
 			_ = s.notify.NotifyAlert(ctx, recovered, subject)
 		}
 	}

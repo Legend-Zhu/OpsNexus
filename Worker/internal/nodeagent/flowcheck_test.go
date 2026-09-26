@@ -156,3 +156,63 @@ func TestCheckFlowTimeout(t *testing.T) {
 		t.Fatal("bogus duration must be rejected")
 	}
 }
+
+// ---- 断言失败报错需携带响应体摘要（运维可读，而非 "body does not match"）----
+
+// body 断言失败：响应 JSON 自带 msg 字段 → 报错直接透传 msg 内容。
+func TestFlowBodyMismatchCarriesJSONMsg(t *testing.T) {
+	a := newTestAPI()
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":false,"msg":"安责险大屏拨测异常：trend接口超时(3058ms，阈值3000ms)，请排查应用服务"}`))
+	}))
+	t.Cleanup(up.Close)
+
+	body := `{"steps":[{"name":"拨测","url":"` + up.URL + `","expectBody":"\"ok\":true"}]}`
+	code, out := doReq(t, a.checkFlow, "POST", "/api/v1/local/check/flow", body)
+	if code != http.StatusOK || out["ok"] != false || out["failedStep"] != "拨测" {
+		t.Fatalf("code=%d out=%v", code, out)
+	}
+	sr := out["steps"].([]any)[0].(map[string]any)
+	errMsg, _ := sr["error"].(string)
+	// 断言失败报错 = 目标服务 msg 摘要本身（引擎铺垫不再进告警文案）
+	if errMsg != "安责险大屏拨测异常：trend接口超时(3058ms，阈值3000ms)，请排查应用服务" {
+		t.Fatalf("error 应为目标服务的 msg 摘要本身: %q", errMsg)
+	}
+}
+
+// body 断言失败且响应非 JSON → 报错带压平空白后的原文摘要。
+func TestFlowBodyMismatchCarriesRawBody(t *testing.T) {
+	a := newTestAPI()
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("Oops: upstream connection refused\nplease retry later"))
+	}))
+	t.Cleanup(up.Close)
+
+	body := `{"steps":[{"name":"拨测","url":"` + up.URL + `","expectBody":"\"ok\":true"}]}`
+	_, out := doReq(t, a.checkFlow, "POST", "/api/v1/local/check/flow", body)
+	sr := out["steps"].([]any)[0].(map[string]any)
+	errMsg, _ := sr["error"].(string)
+	if !strings.Contains(errMsg, "Oops: upstream connection refused please retry later") {
+		t.Fatalf("error 应含压平后的响应原文: %q", errMsg)
+	}
+}
+
+// 状态码断言失败 → 报错同样携带响应摘要。
+func TestFlowStatusMismatchCarriesBody(t *testing.T) {
+	a := newTestAPI()
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"code":503,"msg":"数据库连接池耗尽"}`))
+	}))
+	t.Cleanup(up.Close)
+
+	body := `{"steps":[{"name":"拨测","url":"` + up.URL + `","expectStatus":[200]}]}`
+	_, out := doReq(t, a.checkFlow, "POST", "/api/v1/local/check/flow", body)
+	sr := out["steps"].([]any)[0].(map[string]any)
+	errMsg, _ := sr["error"].(string)
+	for _, want := range []string{"状态码 503", "不在预期", "数据库连接池耗尽"} {
+		if !strings.Contains(errMsg, want) {
+			t.Fatalf("error 缺少 %q: %q", want, errMsg)
+		}
+	}
+}

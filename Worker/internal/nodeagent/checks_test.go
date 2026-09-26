@@ -124,6 +124,40 @@ func TestCheckTimeout(t *testing.T) {
 	}
 }
 
+// 单步 http 检查：body/状态码断言失败 → 报错携带响应摘要（运维可读）。
+func TestCheckHTTPFailErrorCarriesBodyDetail(t *testing.T) {
+	a := newTestAPI()
+
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":false,"msg":"服务降级中，数据库无响应"}`))
+	}))
+	t.Cleanup(up.Close)
+
+	// body 不匹配 → 透传响应 msg
+	code, out := doReq(t, a.checkHTTP, "POST", "/api/v1/local/check/http", `{"url":"`+up.URL+`","expectedBody":"\"ok\":true"}`)
+	if code != http.StatusOK || out["ok"] != false {
+		t.Fatalf("body mismatch: code=%d out=%v", code, out)
+	}
+	if errMsg, _ := out["error"].(string); errMsg != "服务降级中，数据库无响应" {
+		t.Fatalf("body mismatch error 应为响应 msg 摘要本身: %q", errMsg)
+	}
+
+	up2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"code":500,"msg":"内部错误:数据库连接失败"}`))
+	}))
+	t.Cleanup(up2.Close)
+
+	// 状态码不匹配 → 同样带响应摘要
+	code, out = doReq(t, a.checkHTTP, "POST", "/api/v1/local/check/http", `{"url":"`+up2.URL+`","expectedStatus":[200]}`)
+	if code != http.StatusOK || out["ok"] != false {
+		t.Fatalf("status mismatch: code=%d out=%v", code, out)
+	}
+	if errMsg, _ := out["error"].(string); !strings.Contains(errMsg, "状态码 500") || !strings.Contains(errMsg, "内部错误:数据库连接失败") {
+		t.Fatalf("status mismatch error: %q", errMsg)
+	}
+}
+
 func TestMatchProcess(t *testing.T) {
 	cases := []struct {
 		filter, name, cmdline string

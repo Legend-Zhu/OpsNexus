@@ -172,9 +172,9 @@ func (s flowStepReq) runStep(ctx context.Context, client *http.Client, vars map[
 
 	if !statusExpected(hresp.StatusCode, s.ExpectStatus) {
 		if len(s.ExpectStatus) > 0 {
-			out.Error = fmt.Sprintf("status %d not in expected %v", hresp.StatusCode, s.ExpectStatus)
+			out.Error = fmt.Sprintf("状态码 %d 不在预期 %v，实际响应: %s", hresp.StatusCode, s.ExpectStatus, bodySummary(respBody))
 		} else {
-			out.Error = fmt.Sprintf("status %d not 2xx", hresp.StatusCode)
+			out.Error = fmt.Sprintf("状态码 %d 非 2xx，实际响应: %s", hresp.StatusCode, bodySummary(respBody))
 		}
 		return out
 	}
@@ -185,7 +185,10 @@ func (s flowStepReq) runStep(ctx context.Context, client *http.Client, vars map[
 			return out
 		}
 		if !re.Match(respBody) {
-			out.Error = fmt.Sprintf("body does not match %q", s.ExpectBody)
+			// 断言失败：目标服务失败响应通常自带人话摘要（bodySummary 优先
+			// 透传 JSON 的 msg 字段），直接作为步骤错误——告警文案即摘要本身，
+			// 断言细节（需含什么）留在 Worker 日志排查，不再进告警文案。
+			out.Error = bodySummary(respBody)
 			return out
 		}
 	}
@@ -202,6 +205,43 @@ func (s flowStepReq) runStep(ctx context.Context, client *http.Client, vars map[
 	}
 	out.OK = true
 	return out
+}
+
+// ---- 失败响应摘要：让告警文案对运维可读 ----
+
+const (
+	bodySummaryMsgLimit = 800 // JSON msg/message 字段上限（runes）
+	bodySummaryRawLimit = 300 // 非 JSON 原文摘要上限（HTML 错误页等，点到为止）
+)
+
+// bodySummary 把失败响应提炼成运维能看懂的文本：响应是 JSON 且带
+// msg/message 字段 → 直接透传其内容（目标服务失败时通常自带原因说明，
+// 如 azx-check 的 msg）；否则压平空白、截断原文。替代只说
+// "body does not match" 让人摸不着头脑的旧行为。注意：只用于断言
+// 失败的场景（失败响应一般不含敏感数据），提取的 token/密码依旧不回显。
+func bodySummary(body []byte) string {
+	text := strings.TrimSpace(string(body))
+	if text == "" {
+		return "(空响应)"
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(body, &doc); err == nil {
+		for _, key := range []string{"msg", "message"} {
+			if s, ok := doc[key].(string); ok && strings.TrimSpace(s) != "" {
+				return truncateRunes(s, bodySummaryMsgLimit)
+			}
+		}
+	}
+	return truncateRunes(strings.Join(strings.Fields(text), " "), bodySummaryRawLimit)
+}
+
+// truncateRunes 按字符（rune）截断，中文安全；超长以省略号收尾。
+func truncateRunes(s string, limit int) string {
+	r := []rune(s)
+	if len(r) <= limit {
+		return s
+	}
+	return string(r[:limit]) + "…"
 }
 
 // substituteVars 替换 {{var}} 占位符；未定义变量报错。
