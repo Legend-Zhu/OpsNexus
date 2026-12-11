@@ -69,21 +69,30 @@ func (h *Handlers) ListWorkloads(c *gin.Context) {
 // 服务详情（tasks + 健康），并附编辑预填配置（config）：优先用 Worker 反解
 // 的线上 spec，保证"保存不改内容"是 no-op 且不会回滚线上版本；仅反解失败
 // （特殊 spec）时回退到最近一次部署/更新的文本快照。
+//
+// 反解结果不承载监控（以 `monitoring: {}` 结尾），预填再补上配置库里生效的
+// monitoring 块——配置快照里的优先，没有则取告警规则。否则编辑弹窗里看不到
+// 已配置的监控，也无从改起。
 func (h *Handlers) GetWorkload(c *gin.Context) {
 	cli, got := h.workerClient(c)
 	if !got {
 		return
 	}
-	name := c.Param("service")
+	clusterName, name := c.Param("name"), c.Param("service")
 	detail, err := cli.GetWorkload(c.Request.Context(), name)
 	if err != nil {
 		proxyErr(c, "get workload", err)
 		return
 	}
-	if detail.Config == "" {
-		if sc, _ := h.clusters.ServiceConfig(c.Param("name"), name); sc != nil {
+	if sc, _ := h.clusters.ServiceConfig(clusterName, name); sc != nil {
+		if detail.Config == "" {
 			detail.Config = sc.Config
+		} else {
+			detail.Config = cluster.PreserveMonitoring(detail.Config, sc.Config)
 		}
+	}
+	if h.ruleSvc != nil {
+		detail.Config = h.ruleSvc.PrefillMonitoring(clusterName, name, detail.Config)
 	}
 	ok(c, http.StatusOK, detail)
 }
@@ -119,7 +128,7 @@ func (h *Handlers) DeployWorkload(c *gin.Context) {
 
 // UpdateWorkload godoc: PUT /api/v1/clusters/:name/workloads/:service
 // 更新服务配置（整体替换，语义同部署）：config 下发到 Worker 的 Update RPC，
-// 成功后更新配置快照。
+// 成功后更新配置快照（config 没带 monitoring 时保留快照里原有的监控块）。
 func (h *Handlers) UpdateWorkload(c *gin.Context) {
 	cli, got := h.workerClient(c)
 	if !got {
@@ -136,7 +145,7 @@ func (h *Handlers) UpdateWorkload(c *gin.Context) {
 		proxyErr(c, "update", err)
 		return
 	}
-	_ = h.clusters.SaveServiceConfig(c.Param("name"), name, req.Config)
+	_ = h.clusters.SaveServiceConfigPreservingMonitoring(c.Param("name"), name, req.Config)
 	ok(c, http.StatusAccepted, op)
 }
 
@@ -237,6 +246,7 @@ func (h *Handlers) GetWorkloadDrift(c *gin.Context) {
 
 // AdoptWorkload godoc: POST /api/v1/clusters/:name/workloads/:service/adopt
 // 配置收编：线上 spec 反解回灌配置库（覆盖存量快照），diff 清零。不触发滚动。
+// 快照里原有的 monitoring 块保留——swarm spec 不承载监控，反解结果里没有它。
 func (h *Handlers) AdoptWorkload(c *gin.Context) {
 	cli, got := h.workerClient(c)
 	if !got {
@@ -252,7 +262,7 @@ func (h *Handlers) AdoptWorkload(c *gin.Context) {
 		fail(c, http.StatusConflict, "Worker 无法反解服务 "+name+" 的线上 spec，无法收编")
 		return
 	}
-	if err := h.clusters.SaveServiceConfig(cluster, name, d.Config); err != nil {
+	if _, err := h.clusters.AdoptServiceConfig(cluster, name, d.Config); err != nil {
 		fail(c, http.StatusInternalServerError, "save adopted config: "+err.Error())
 		return
 	}

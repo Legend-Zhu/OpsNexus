@@ -84,7 +84,8 @@ type DeleteResult struct {
 }
 
 // Delete 删除规则，并先停止该规则已生效的监控（Apply 的逆操作）：
-//   - swarm service：向 Worker 下发 enabled: false 配置（Update 全量替换，监控必停）；
+//   - swarm service：以线上 spec 反解为底、带上 enabled: false 的监控块下发
+//     （Worker 全量替换语义，监控必停；服务块与线上一致）；
 //   - inventory item：清除清单同名条目的 Monitoring 声明（invmonitor 探测循环随即不再执行）。
 //
 // 停止失败时：默认返回错误并保留规则（fail-fast，状态仍可补救）；force=true 时
@@ -152,16 +153,8 @@ func (s *Service) stopActive(ctx context.Context, clusterName, service string) (
 		}
 		return true, nil
 	}
-	yamlText, err := buildWorkloadConfig(service, d, store.Monitoring{Enabled: false})
-	if err != nil {
+	if err := s.pushMonitoring(ctx, cli, clusterName, service, d, store.Monitoring{Enabled: false}); err != nil {
 		return false, err
-	}
-	op, err := cli.Update(ctx, service, yamlText)
-	if err != nil {
-		return false, fmt.Errorf("worker update: %w", err)
-	}
-	if op.Status == "failed" {
-		return false, fmt.Errorf("worker update failed: %s", op.Error)
 	}
 	return true, nil
 }
@@ -201,37 +194,88 @@ func isServiceNotFound(err error) bool {
 	return status.Code(err) == codes.NotFound
 }
 
-// buildWorkloadConfig 按工作负载现状与监控块拼装完整服务 config YAML
-// （Worker 契约：service 块 + monitoring 块；Update 为全量替换语义）。
-func buildWorkloadConfig(service string, d workerproxy.WorkloadDetail, monitoring store.Monitoring) (string, error) {
-	svc := map[string]any{
-		"name":  service,
-		"image": d.Image,
-	}
-	if d.Mode == "replicated" && d.Desired > 0 {
-		svc["replicas"] = d.Desired
-	}
-	if len(d.Ports) > 0 {
-		var ports []map[string]any
-		for _, p := range d.Ports {
-			ports = append(ports, map[string]any{"target": p.TargetPort, "published": p.PublishedPort, "protocol": p.Protocol})
-		}
-		svc["ports"] = ports
-	}
-	cfg := map[string]any{
-		"service":    svc,
-		"monitoring": monitoring,
-	}
-	data, err := yaml.Marshal(cfg)
+// pushMonitoring 把 monitoring 块换进服务的线上配置并下发 Worker Update，成功后
+// 把同一块同步进配置快照（若存在）——否则下次 service_get → service_update 会拿
+// 快照里的旧监控块把规则覆盖回去。
+//
+// 底稿必须是 Worker 反解出的线上 spec（d.Config）：swarm spec 是 env / mounts /
+// networks 等字段的唯一存放处，而 Update 是全量替换。早先只拿 name / image /
+// replicas / ports 拼服务块，下发一旦成功就把其余字段全冲掉了——反解不了就不下发。
+func (s *Service) pushMonitoring(ctx context.Context, cli *workerproxy.Client, clusterName, service string, d workerproxy.WorkloadDetail, monitoring store.Monitoring) error {
+	block, err := monitoringBlock(monitoring)
 	if err != nil {
-		return "", fmt.Errorf("marshal config: %w", err)
+		return err
 	}
-	return string(data), nil
+	if d.Config == "" {
+		return fmt.Errorf("Worker 无法反解服务 %q 的线上 spec，无法只下发监控（继续下发会用仅含 name/image 的配置整体替换服务）；请改用服务更新配置里的 monitoring 块", service)
+	}
+	yamlText, err := cluster.WithMonitoringBlock(d.Config, nil, block)
+	if err != nil {
+		return fmt.Errorf("build config: %w", err)
+	}
+	op, err := cli.Update(ctx, service, yamlText)
+	if err != nil {
+		return fmt.Errorf("worker update: %w", err)
+	}
+	if op.Status == "failed" {
+		return fmt.Errorf("worker update failed: %s", op.Error)
+	}
+	if sc, serr := s.clusters.ServiceConfig(clusterName, service); serr == nil && sc != nil && sc.Config != "" {
+		if synced, merr := cluster.WithMonitoringBlock(sc.Config, nil, block); merr == nil && synced != sc.Config {
+			_ = s.clusters.SaveServiceConfig(clusterName, service, synced)
+		}
+	}
+	return nil
+}
+
+// PrefillMonitoring 给服务的编辑预填补上告警规则里的监控块。预填来自线上 spec
+// 的反解，或配置快照——前者不承载监控，后者可能没带监控块；服务配了告警规则
+// 时，编辑弹窗里却看不到、也无从改起。预填已经带了监控块（快照里最近一次实际
+// 下发的）则以它为准：规则可能落后于在弹窗里直接改过的监控。
+func (s *Service) PrefillMonitoring(clusterName, service, prefill string) string {
+	if prefill == "" || cluster.ConfigMentionsMonitoring(prefill) {
+		return prefill
+	}
+	r, err := s.Get(clusterName, service)
+	if err != nil || r == nil || !monitoringStatesSomething(r.Monitoring) {
+		return prefill
+	}
+	block, err := monitoringBlock(r.Monitoring)
+	if err != nil {
+		return prefill
+	}
+	merged, err := cluster.WithMonitoringBlock(prefill, nil, block)
+	if err != nil {
+		return prefill
+	}
+	return merged
+}
+
+// monitoringStatesSomething 报告规则是否带得出一块值得展示的监控：有检查项，
+// 或已启用。既没检查项又没启用的空规则不算。
+func monitoringStatesSomething(m store.Monitoring) bool {
+	return m.Enabled || len(m.PortChecks) > 0 || len(m.HTTPChecks) > 0 ||
+		len(m.LogChecks) > 0 || len(m.ResourceThresholds) > 0
+}
+
+// monitoringBlock 把规则 monitoring 转成配置文本里的 monitoring 块节点。键名走
+// store.Monitoring 的 yaml tag，与 Worker 配置契约一致（portChecks 等驼峰键）。
+func monitoringBlock(m store.Monitoring) (*yaml.Node, error) {
+	b, err := yaml.Marshal(m)
+	if err != nil {
+		return nil, fmt.Errorf("marshal monitoring: %w", err)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil || len(doc.Content) == 0 {
+		return nil, fmt.Errorf("marshal monitoring: %v", err)
+	}
+	return doc.Content[0], nil
 }
 
 // Apply 下发规则：
-//   - swarm service：读服务当前详情（image/副本/端口）→ 合并 monitoring 块 →
-//     构造完整 config → Worker Update（Worker Update 全量替换语义，监控随之生效）。
+//   - swarm service：取服务线上配置（Worker 反解的 spec）→ 换上规则的 monitoring
+//     块 → Worker Update（Worker Update 全量替换语义，监控随之生效；服务块与
+//     线上一致）。见 pushMonitoring。
 //   - inventory item（standalone-container / host-service）：合并 monitoring 进
 //     集群纳管清单落库，由 server 侧 invmonitor 探测循环执行（Worker 不参与）。
 //
@@ -258,17 +302,9 @@ func (s *Service) Apply(ctx context.Context, r *store.AlertRule) error {
 		return s.st.PutAlertRule(r)
 	}
 
-	// 拼装完整服务 config（Worker 契约：service 块 + monitoring 块）
-	yamlText, err := buildWorkloadConfig(r.Service, d, r.Monitoring)
-	if err != nil {
+	// 换上规则的 monitoring 块并下发
+	if err := s.pushMonitoring(ctx, cli, r.Cluster, r.Service, d, r.Monitoring); err != nil {
 		return err
-	}
-	op, err := cli.Update(ctx, r.Service, yamlText)
-	if err != nil {
-		return fmt.Errorf("worker update: %w", err)
-	}
-	if op.Status == "failed" {
-		return fmt.Errorf("worker update failed: %s", op.Error)
 	}
 	// 更新本地副本时间戳
 	r.UpdatedAt = time.Now().UTC()

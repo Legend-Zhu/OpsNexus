@@ -84,48 +84,52 @@ type AlertRule struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
-// Monitoring 对应 Worker config.Monitoring（JSON 契约一致）。
+// Monitoring 对应 Worker config.Monitoring（JSON 契约一致）。yaml tag 与 Worker
+// 配置文本的键名一致——规则下发时它被序列化进服务配置；没有 yaml tag 时
+// yaml.v3 会输出 portchecks 这类全小写键，Worker 的严格解析直接拒收。
 type Monitoring struct {
-	Enabled            bool                `json:"enabled,omitempty"`
-	PortChecks         []PortCheck         `json:"portChecks,omitempty"`
-	HTTPChecks         []HTTPCheck         `json:"httpChecks,omitempty"`
-	LogChecks          []LogCheck          `json:"logChecks,omitempty"`
-	ResourceThresholds []ResourceThreshold `json:"resourceThresholds,omitempty"`
+	// Enabled 的 yaml tag 不带 omitempty：下发的配置里 enabled 必须显式出现，
+	// Worker 靠「有没有写 enabled 键」区分「明确停用」和「没提监控」。
+	Enabled            bool                `json:"enabled,omitempty" yaml:"enabled"`
+	PortChecks         []PortCheck         `json:"portChecks,omitempty" yaml:"portChecks,omitempty"`
+	HTTPChecks         []HTTPCheck         `json:"httpChecks,omitempty" yaml:"httpChecks,omitempty"`
+	LogChecks          []LogCheck          `json:"logChecks,omitempty" yaml:"logChecks,omitempty"`
+	ResourceThresholds []ResourceThreshold `json:"resourceThresholds,omitempty" yaml:"resourceThresholds,omitempty"`
 }
 
 // PortCheck TCP 端口探测。
 type PortCheck struct {
-	Port     string `json:"port"`
-	Protocol string `json:"protocol,omitempty"`
-	Interval string `json:"interval,omitempty"`
-	Timeout  string `json:"timeout,omitempty"`
-	Retries  int    `json:"retries,omitempty"`
+	Port     string `json:"port" yaml:"port"`
+	Protocol string `json:"protocol,omitempty" yaml:"protocol,omitempty"`
+	Interval string `json:"interval,omitempty" yaml:"interval,omitempty"`
+	Timeout  string `json:"timeout,omitempty" yaml:"timeout,omitempty"`
+	Retries  int    `json:"retries,omitempty" yaml:"retries,omitempty"`
 }
 
 // HTTPCheck HTTP 探活。
 type HTTPCheck struct {
-	URL            string            `json:"url"`
-	Method         string            `json:"method,omitempty"`
-	Headers        map[string]string `json:"headers,omitempty"`
-	ExpectedStatus []int             `json:"expectedStatus,omitempty"`
-	ExpectedBody   string            `json:"expectedBody,omitempty"`
-	Interval       string            `json:"interval,omitempty"`
-	Timeout        string            `json:"timeout,omitempty"`
+	URL            string            `json:"url" yaml:"url"`
+	Method         string            `json:"method,omitempty" yaml:"method,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty" yaml:"headers,omitempty"`
+	ExpectedStatus []int             `json:"expectedStatus,omitempty" yaml:"expectedStatus,omitempty"`
+	ExpectedBody   string            `json:"expectedBody,omitempty" yaml:"expectedBody,omitempty"`
+	Interval       string            `json:"interval,omitempty" yaml:"interval,omitempty"`
+	Timeout        string            `json:"timeout,omitempty" yaml:"timeout,omitempty"`
 }
 
 // LogCheck 日志模式匹配。
 type LogCheck struct {
-	Pattern string   `json:"pattern"`
-	Level   string   `json:"level,omitempty"`
-	Ignore  []string `json:"ignore,omitempty"`
-	Action  string   `json:"action,omitempty"`
+	Pattern string   `json:"pattern" yaml:"pattern"`
+	Level   string   `json:"level,omitempty" yaml:"level,omitempty"`
+	Ignore  []string `json:"ignore,omitempty" yaml:"ignore,omitempty"`
+	Action  string   `json:"action,omitempty" yaml:"action,omitempty"`
 }
 
 // ResourceThreshold 资源阈值。
 type ResourceThreshold struct {
-	Metric    string `json:"metric"` // cpu | memory
-	Threshold int    `json:"threshold"`
-	Action    string `json:"action,omitempty"`
+	Metric    string `json:"metric" yaml:"metric"` // cpu | memory
+	Threshold int    `json:"threshold" yaml:"threshold"`
+	Action    string `json:"action,omitempty" yaml:"action,omitempty"`
 }
 
 // ValidateMonitoring 校验 monitoring 块基本约束（AlertRule 与 InventoryItem

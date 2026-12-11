@@ -1480,9 +1480,11 @@ function openDeploy() {
   deployVisible.value = true
 }
 
-// 编辑已有服务：预填最近一次部署/更新的配置快照（svccfg）。无快照时若该服务
-// 存在告警规则，把规则 monitoring 合并回配置——Worker Update 是整体替换语义，
-// 不带 monitoring 保存会把已生效监控静默清掉。
+// 编辑已有服务：预填由服务端组装——线上 spec 的反解结果 + 配置库里生效的监控块
+// （配置快照优先，没有则取告警规则），所以拿到的 config 已带 monitoring。
+// 仅当服务端拿不到任何配置（反解失败且无快照）时才在本地拼最小配置，并从告警
+// 规则补上 monitoring。不带 monitoring 保存不会改动已生效的监控（Worker 只在
+// 配置提及 monitoring 时才动它）；带了而内容没变，探测也不会重启。
 async function openEditService(row: InventoryView) {
   deployMode.value = 'edit'
   deployTarget.value = row.name
