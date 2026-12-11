@@ -307,7 +307,7 @@ GET/POST    /api/v1/users                       # 用户管理
 - **认证**：/v2 走独立 HTTP Basic（`registry.users`，bcrypt 或 `{PLAIN}`），不走管理端会话认证；管理端构建 push 用 `registry.builder` 账号（启动时 docker login 一次）。空用户表 = 内网全信放行。
 - **构建（参考 CI build-api 模式）**：页面上传 zip（Dockerfile + 编译产物，≤500MB，名称白名单防注入）→ 管理端解压（zip-slip 防护、.sh 自动 +x、Dockerfile 目录为 context）→ `docker build` → `docker push 127.0.0.1:<port>`（**loopback 免 HTTPS，管理端 dockerd 零配置**）→ 清理。任务状态机 PENDING→EXTRACTING→BUILDING→PUSHING→CLEANING→SUCCESS/FAILED + 进度 + 步骤日志，页面轮询。
 - **双网段统一寻址（10 内网 / 172 政务外网）**：镜像名内嵌 registry 地址，网段割裂会导致"外推的镜像内网拉不了"。解法=镜像引用统一用**主机名**（`registry.hostname`，默认 `registry.opsguard`）：集群节点（10 段）与构建机（172 段）各自 /etc/hosts 解析到本网段的管理端地址；节点 `daemon.json` 的 `insecure-registries` 配主机名条目（双网段通用）；部署 YAML 的 image 永远写 `registry.opsguard:<port>/<name>:<tag>`。页面上传构建天然规避寻址（构建机只需能开管理台页面）。
-- **保留策略 + GC**：每仓库保留最近 N 个 tag（`retention_per_repo` 默认 10），manifest 写入/删除后自动裁剪 + mark-sweep 清无引用 blob。
+- **保留策略 + GC**：每仓库保留最近 N 个 tag（`retention_per_repo` 默认 10），manifest 写入后立即裁剪 tag；无引用 blob 的 mark-sweep 由后台周期任务（`StartGC`，默认 10 分钟一轮）与删除操作触发，且仅在最近 10 分钟（`GCGrace`）无推送活动时执行——避免删掉并发 push 已上传、manifest 尚未落盘的 config/layer blob。
 - **部署前提**：管理端服务器双网卡（或两网段路由可达）+ 装 docker CLI（仅构建需要）。
 
 ---

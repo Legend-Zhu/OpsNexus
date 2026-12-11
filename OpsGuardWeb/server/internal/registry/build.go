@@ -286,7 +286,8 @@ func (s *Service) runBuild(t *BuildTask, zipPath, dockerfile string) {
 	s.setStatus(t, BsSuccess, "")
 	logf("拉取命令: docker pull %s:%s/%s:%s", s.cfg.Hostname, s.port, t.Name, t.Tag)
 
-	// 保留策略
+	// 保留策略（tag 裁剪立即生效；无引用 blob 的回收由安静期把关，
+	// 见 ApplyRetention——不能在这里同步 mark-sweep 掉并发 build 的在飞 blob）
 	if s.cfg.RetentionPerRepo > 0 {
 		trimmed, swept := s.st.ApplyRetention(s.cfg.RetentionPerRepo)
 		if trimmed > 0 || swept > 0 {

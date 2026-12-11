@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -66,6 +68,32 @@ func NewService(cfg Config, serverPort string) (*Service, error) {
 
 // Store 暴露存储(测试/管理 API 用)。
 func (s *Service) Store() *Store { return s.st }
+
+// StartGC 启动后台保留策略 + 无引用 blob 回收循环(默认每 GCInterval 一次)。
+// 回收只在最近 GCGrace 内无推送活动时执行;返回的 stop 关闭循环。
+func (s *Service) StartGC(interval time.Duration, logf func(string, ...any)) (stop func()) {
+	if interval <= 0 {
+		interval = GCInterval
+	}
+	done := make(chan struct{})
+	var once sync.Once
+	go func() {
+		tk := time.NewTicker(interval)
+		defer tk.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tk.C:
+				trimmed, swept := s.st.ApplyRetention(s.cfg.RetentionPerRepo)
+				if logf != nil && (trimmed > 0 || swept > 0) {
+					logf("GC: 裁剪 %d 个 tag,清理 %d 个无引用 blob", trimmed, swept)
+				}
+			}
+		}
+	}()
+	return func() { once.Do(func() { close(done) }) }
+}
 
 // MaxUploadMB 构建包上传上限(MB)。
 func (s *Service) MaxUploadMB() int { return s.cfg.MaxUploadMB }
@@ -160,6 +188,7 @@ func (s *Service) handleBlobs(c *gin.Context, name, tail string) {
 	digest := tail
 	switch c.Request.Method {
 	case http.MethodHead:
+		s.st.Touch() // push 用它探测共享层是否已存在，属于推送活动
 		size, err := s.st.BlobSize(digest)
 		if err != nil {
 			writeStoreErr(c, err)
@@ -253,7 +282,7 @@ func (s *Service) handleManifests(c *gin.Context, name, ref string) {
 			writeStoreErr(c, err)
 			return
 		}
-		// 保留策略 + GC(每次写入后)
+		// 保留策略（tag 裁剪立即生效；无引用 blob 的回收由安静期把关）
 		if s.cfg.RetentionPerRepo > 0 {
 			s.st.ApplyRetention(s.cfg.RetentionPerRepo)
 		}
@@ -282,7 +311,7 @@ func (s *Service) handleManifests(c *gin.Context, name, ref string) {
 			writeStoreErr(c, err)
 			return
 		}
-		s.st.SweepBlobs()
+		s.st.SweepBlobsQuiet(GCGrace)
 		c.Status(http.StatusAccepted)
 	default:
 		ociError(c, http.StatusMethodNotAllowed, "UNSUPPORTED", "method not allowed")

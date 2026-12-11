@@ -159,7 +159,7 @@ func (h *Handlers) DeleteRegistryImage(c *gin.Context) {
 			fail(c, http.StatusNotFound, "tag not found")
 			return
 		}
-		h.registrySvc.Store().SweepBlobs()
+		h.registrySvc.Store().SweepBlobsQuiet(registry.GCGrace)
 		ok(c, http.StatusOK, gin.H{"deleted": name + ":" + tag})
 		return
 	}
@@ -168,6 +168,6 @@ func (h *Handlers) DeleteRegistryImage(c *gin.Context) {
 		fail(c, http.StatusNotFound, "repo not found")
 		return
 	}
-	h.registrySvc.Store().SweepBlobs()
+	h.registrySvc.Store().SweepBlobsQuiet(registry.GCGrace)
 	ok(c, http.StatusOK, gin.H{"deleted": name})
 }

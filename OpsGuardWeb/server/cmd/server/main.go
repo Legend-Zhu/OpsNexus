@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -119,6 +120,12 @@ func main() {
 		if err := regSvc.DockerLogin(context.Background()); err != nil {
 			log.Warn("registry builder docker login failed", "err", err)
 		}
+		// 后台保留策略 + 无引用 blob 回收（安静期内才执行，避免删掉
+		// 并发 push 已上传、manifest 尚未落盘的 blob）
+		stopRegGC := regSvc.StartGC(registry.GCInterval, func(f string, a ...any) {
+			log.Info(fmt.Sprintf(f, a...))
+		})
+		defer stopRegGC()
 		log.Info("embedded registry enabled", "storage", cfg.Registry.Storage,
 			"hostname", cfg.Registry.Hostname, "auth", len(cfg.Registry.Users) > 0)
 	}

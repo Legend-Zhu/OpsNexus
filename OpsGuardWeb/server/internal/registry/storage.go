@@ -24,6 +24,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -39,6 +41,13 @@ var (
 // Store 镜像仓库存储（单进程，文件系统）。
 type Store struct {
 	root string
+
+	// gcMu 串行化「blob/manifest 写入」与「mark-sweep 回收」：push 的最后一步
+	// 才是 PUT manifest，此前已落盘的 blob 在引用图上不可达，若被并发 sweep
+	// 删除，manifest 校验就会以 BLOB_UNKNOWN 失败（docker push 报 blob unknown）。
+	gcMu sync.Mutex
+	// lastWrite 最近一次推送活动（纳秒时间戳），GC 用它判定安静期。
+	lastWrite atomic.Int64
 }
 
 // NewStore 打开（或创建）存储目录。
@@ -49,6 +58,19 @@ func NewStore(root string) (*Store, error) {
 		}
 	}
 	return &Store{root: root}, nil
+}
+
+// Touch 记录一次推送活动（blob 上传/探测、manifest 写入），
+// 供 GC 判定是否处于安静期。
+func (s *Store) Touch() { s.lastWrite.Store(time.Now().UnixNano()) }
+
+// quietFor 距上一次推送活动的时间（从未有活动视为足够久）。
+func (s *Store) quietFor() time.Duration {
+	last := s.lastWrite.Load()
+	if last == 0 {
+		return time.Duration(1<<62 - 1)
+	}
+	return time.Since(time.Unix(0, last))
 }
 
 // ---- 路径约定 ----
@@ -185,6 +207,10 @@ func (s *Store) putBlob(digest string, data []byte) error {
 	if "sha256:"+hex.EncodeToString(sum[:]) != digest {
 		return fmt.Errorf("%w: content digest mismatch", ErrDigestInvalid)
 	}
+	// 与 sweep 互斥：避免 GC 正在回收时把一个刚写入的 blob 目录删掉。
+	s.gcMu.Lock()
+	defer s.gcMu.Unlock()
+	s.Touch()
 	if s.HasBlob(digest) {
 		return nil
 	}
@@ -203,6 +229,7 @@ func (s *Store) StartUpload() string {
 	dir := s.uploadDir(uuid)
 	_ = os.MkdirAll(dir, 0o755)
 	_ = os.WriteFile(filepath.Join(dir, "startedat"), []byte(time.Now().UTC().Format(time.RFC3339)), 0o644)
+	s.Touch()
 	return uuid
 }
 
@@ -235,6 +262,7 @@ func (s *Store) AppendUpload(uuid string, r io.Reader) (int64, error) {
 	if _, err := io.Copy(f, r); err != nil {
 		return 0, err
 	}
+	s.Touch()
 	return s.UploadSize(uuid)
 }
 
@@ -280,6 +308,11 @@ func (s *Store) PutManifest(name, ref, contentType string, data []byte) (string,
 	if err != nil {
 		return "", err
 	}
+	// 与 sweep 互斥：校验通过到落盘之间不能有 GC 把引用到的 blob 回收掉。
+	s.gcMu.Lock()
+	defer s.gcMu.Unlock()
+	s.Touch()
+
 	// 引用完整性（与 distribution 一致：blob/子 manifest 必须先推）
 	for _, d := range mf.blobDigests() {
 		if !s.HasBlob(d) {
@@ -475,29 +508,72 @@ func (s *Store) Catalog() []string {
 
 // ---- retention + GC ----
 
-// ApplyRetention 每仓库保留最近 keepN 个 tag（0/负数 = 不裁剪），随后 GC 无引用 blob。
-// 返回（裁剪的 tag 数，删除的 blob 数）。
+// GC 后台回收参数。
+//
+// GCGrace 是安静期：最近这段时间内有推送活动（blob 上传/探测、manifest 写入）
+// 就跳过本轮回收。docker push 的最后一步才是 PUT manifest，此前落盘的
+// config/layer blob 在引用图上都还是「无引用」，一旦被 sweep 掉，push 会以
+// BLOB_UNKNOWN 失败并被迫重试。
+const (
+	GCGrace    = 10 * time.Minute
+	GCInterval = 10 * time.Minute
+)
+
+// ApplyRetention 每仓库保留最近 keepN 个 tag（0/负数 = 不裁剪），随后回收无引用 blob。
+// tag 裁剪立即生效；blob 回收只在最近 GCGrace 内无推送活动时执行（见 GCGrace
+// 注释），否则留给后台 GC 的下一轮。返回（裁剪的 tag 数，删除的 blob 数）。
 func (s *Store) ApplyRetention(keepN int) (int, int) {
-	if keepN <= 0 {
-		return 0, s.SweepBlobs()
-	}
+	s.gcMu.Lock()
+	defer s.gcMu.Unlock()
+	return s.applyRetentionLocked(keepN, GCGrace)
+}
+
+func (s *Store) applyRetentionLocked(keepN int, grace time.Duration) (int, int) {
 	trimmed := 0
-	for _, repo := range s.Catalog() {
-		tags := s.listTags(repo) // 最新在前
-		for i, t := range tags {
-			if i < keepN {
-				continue
-			}
-			if s.DeleteTag(repo, t.Tag) {
-				trimmed++
+	if keepN > 0 {
+		for _, repo := range s.Catalog() {
+			tags := s.listTags(repo) // 最新在前
+			for i, t := range tags {
+				if i < keepN {
+					continue
+				}
+				if s.DeleteTag(repo, t.Tag) {
+					trimmed++
+				}
 			}
 		}
 	}
-	return trimmed, s.SweepBlobs()
+	// 回收部分必须等安静期：push 的最后一步才是 PUT manifest，此前已落盘的
+	// config/layer blob 在引用图上仍不可达。
+	if s.quietFor() < grace {
+		return trimmed, 0
+	}
+	return trimmed, s.sweepLocked(grace)
 }
 
 // SweepBlobs 删除无任何 manifest 引用的 blob 与无 tag 引用的 revision。
+// 强制执行，不等待安静期（测试/运维用）。
 func (s *Store) SweepBlobs() int {
+	s.gcMu.Lock()
+	defer s.gcMu.Unlock()
+	return s.sweepLocked(0)
+}
+
+// SweepBlobsQuiet 同 SweepBlobs，但仅在最近 grace 内无推送活动时执行；
+// 否则跳过（返回 0）。镜像/标签删除后的主动回收走这里，避免误伤并发 push。
+func (s *Store) SweepBlobsQuiet(grace time.Duration) int {
+	s.gcMu.Lock()
+	defer s.gcMu.Unlock()
+	if s.quietFor() < grace {
+		return 0
+	}
+	return s.sweepLocked(grace)
+}
+
+// sweepLocked 执行 mark-sweep（调用方须持有 gcMu）。grace > 0 时只回收
+// 修改时间早于 grace 的对象，作为安静期判定的第二道保险。
+func (s *Store) sweepLocked(grace time.Duration) int {
+	now := time.Now()
 	usedBlobs := map[string]bool{}
 	usedManifests := map[string]bool{}
 	for _, repo := range s.Catalog() {
@@ -518,9 +594,10 @@ func (s *Store) SweepBlobs() int {
 				continue
 			}
 			digest := "sha256:" + e.Name()
-			if !usedManifests[digest] {
-				os.RemoveAll(filepath.Join(revBase, e.Name()))
+			if usedManifests[digest] || touchedWithin(filepath.Join(revBase, e.Name()), grace, now) {
+				continue
 			}
+			os.RemoveAll(filepath.Join(revBase, e.Name()))
 		}
 	}
 	// 无引用的 blob
@@ -533,12 +610,26 @@ func (s *Store) SweepBlobs() int {
 		if !e.IsDir() {
 			continue
 		}
-		if !usedBlobs["sha256:"+e.Name()] {
-			os.RemoveAll(filepath.Join(blobBase, e.Name()))
-			removed++
+		if usedBlobs["sha256:"+e.Name()] || touchedWithin(filepath.Join(blobBase, e.Name()), grace, now) {
+			continue
 		}
+		os.RemoveAll(filepath.Join(blobBase, e.Name()))
+		removed++
 	}
 	return removed
+}
+
+// touchedWithin 报告 path（文件或目录）是否在 grace 内被修改过。
+// 读不到状态时保守返回 true（宁可不删）。
+func touchedWithin(path string, grace time.Duration, now time.Time) bool {
+	if grace <= 0 {
+		return false
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return true
+	}
+	return now.Sub(fi.ModTime()) < grace
 }
 
 // markManifest 递归标记 manifest 及其引用（index → 子 manifest → blob）。
