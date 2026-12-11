@@ -109,6 +109,22 @@ message Empty {}
 
 message Pong {
   string status = 1;
+
+  // tunnel_enabled: this Worker serves the reverse tunnel (manager role with
+  // OPSGUARD_TUNNEL_BASE), so tunnel_attached is meaningful. False on
+  // node-role workers and on Workers built before these fields existed.
+  bool tunnel_enabled = 2;
+
+  // tunnel_attached: live streams currently in this Worker's tunnel pool —
+  // the Tunnel streams the management server has opened that actually
+  // reached it. The server's tunnel watchdog compares it with the number of
+  // streams it holds open: a Worker reporting fewer means those streams are
+  // dead on the far side (the Worker restarted behind an h2 proxy that keeps
+  // the old connection looking alive) and the pool must be rebuilt on a new
+  // connection. Connection-level pings cannot see this: after a graceful
+  // stop they succeed over a fresh transport while the pool stays stuck on
+  // the draining one.
+  int32 tunnel_attached = 3;
 }
 
 message SelfInfo {

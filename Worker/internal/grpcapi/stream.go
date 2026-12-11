@@ -15,6 +15,33 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+// initialCursor reads a subscription stream's first message — the resume
+// cursor the server sends right after opening it — and gives up as soon as
+// the stream ends or this Worker shuts down. Recv itself only returns when
+// the client acts, so a stream parked here would otherwise outlive Shutdown
+// (the reader goroutine is released when the handler's return closes the
+// stream).
+func initialCursor(ctx context.Context, recv func() (*pb.SubscribeRequest, error)) (int64, error) {
+	type result struct {
+		req *pb.SubscribeRequest
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		req, err := recv()
+		ch <- result{req, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case r := <-ch:
+		if r.err != nil {
+			return 0, status.Errorf(codes.Unavailable, "await initial cursor: %v", r.err)
+		}
+		return r.req.GetAfterSeq(), nil
+	}
+}
+
 // SubscribeEvents streams monitor events to the server. The server opens the
 // bidirectional stream and sends SubscribeRequest messages:
 //   - the first message carries after_seq (resume cursor; 0 = from start);
@@ -23,16 +50,19 @@ import (
 //
 // The Worker blocks on EventStore.WaitNew (woken on Add or ctx cancel) and
 // pushes events oldest-first. The stream stays open until the server closes it
-// (disconnect/reconnect) or the context is cancelled.
+// (disconnect/reconnect) or this Worker shuts down.
 func (s *Server) SubscribeEvents(stream pb.ManagementService_SubscribeEventsServer) error {
-	ctx := stream.Context()
+	ctx, cancel := s.streamCtx(stream.Context())
+	defer cancel()
+	if ctx.Err() != nil {
+		return ctx.Err() // shutting down: refuse instead of parking a new stream
+	}
 
 	// Read the initial cursor. The server must send one SubscribeRequest first.
-	init, err := stream.Recv()
+	cursor, err := initialCursor(ctx, stream.Recv)
 	if err != nil {
-		return status.Errorf(codes.Unavailable, "await initial cursor: %v", err)
+		return err
 	}
-	cursor := init.GetAfterSeq()
 
 	// Background ack receiver: best-effort, never block the send loop. Ack
 	// failures are non-fatal (events just stay un-GC'd until the next ack).
@@ -82,12 +112,15 @@ func (s *Server) recvEventAcks(ctx context.Context, stream pb.ManagementService_
 
 // SubscribeAudit mirrors SubscribeEvents for audit entries.
 func (s *Server) SubscribeAudit(stream pb.ManagementService_SubscribeAuditServer) error {
-	ctx := stream.Context()
-	init, err := stream.Recv()
-	if err != nil {
-		return status.Errorf(codes.Unavailable, "await initial cursor: %v", err)
+	ctx, cancel := s.streamCtx(stream.Context())
+	defer cancel()
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-	cursor := init.GetAfterSeq()
+	cursor, err := initialCursor(ctx, stream.Recv)
+	if err != nil {
+		return err
+	}
 
 	go s.recvAuditAcks(ctx, stream)
 
@@ -134,7 +167,13 @@ func (s *Server) recvAuditAcks(ctx context.Context, stream pb.ManagementService_
 // StreamLogs streams a service's log lines (server-streaming). With follow=true
 // the stream stays open with reconnect-on-EOF, mirroring the SSE behavior.
 func (s *Server) StreamLogs(req *pb.StreamLogsRequest, stream pb.ManagementService_StreamLogsServer) error {
-	ctx := stream.Context()
+	// follow=true parks this handler until the client disconnects, so it has
+	// to end on shutdown too (see Shutdown).
+	ctx, cancel := s.streamCtx(stream.Context())
+	defer cancel()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	service := req.GetService()
 	if service == "" {
 		return status.Error(codes.InvalidArgument, "service is required")

@@ -13,6 +13,7 @@ package idptunnel
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -137,6 +138,14 @@ func (m *Manager) runWithReconnect(ctx context.Context, cluster string) {
 		} else {
 			err = cli.ServeTunnel(ctx, m.localBase, m.relay, m.log)
 			cli.Close()
+			// 连接级故障（流能建但立刻死）说明这条 grpc.Conn 已被中间设备判死
+			// 却仍在代答心跳。上面 cli 已 Close，下一轮 WorkerClient 会新建一条
+			// TCP 连接——等价于「重启 server 但只影响该集群」。此时不走退避，
+			// 立即重连能把它变成秒级自愈。
+			if errors.Is(err, workerproxy.ErrTunnelUnhealthy) {
+				backoff = time.Second
+				m.log.Warn("idp tunnel connection unhealthy, rebuilding grpc connection", "cluster", cluster)
+			}
 		}
 		if ctx.Err() != nil {
 			return

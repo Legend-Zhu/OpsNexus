@@ -57,6 +57,14 @@ type Server struct {
 	leaderAddr  string // cached leader host:port
 	leaderConn  *grpc.ClientConn
 	leaderToken string // token forwarded from the incoming request's metadata
+
+	// stop is closed by Shutdown. Long-lived streams (event/audit
+	// subscriptions, log follows) derive their context from it through
+	// streamCtx, so they return when this process is told to stop instead of
+	// only when the client goes away.
+	stopOnce sync.Once
+	stopMu   sync.Mutex
+	stop     chan struct{}
 }
 
 // New creates a management gRPC server. All backends are required for a
@@ -81,8 +89,19 @@ func (s *Server) Register(srv *grpc.Server) {
 
 // ---- liveness ----
 
+// Ping reports liveness together with the state of this Worker's tunnel pool.
+// The pool numbers let the management server's tunnel watchdog tell "worker
+// reachable" from "worker reachable AND holding the streams the server
+// opened" — after the 2026-11-29 rc-internet restart the worker answered
+// pings over a fresh connection while its pool was empty and the server's
+// 16 streams sat on a connection a proxy kept looking alive.
 func (s *Server) Ping(ctx context.Context, _ *pb.Empty) (*pb.Pong, error) {
-	return &pb.Pong{Status: "ok"}, nil
+	pong := &pb.Pong{Status: "ok"}
+	if s.tunnel != nil {
+		pong.TunnelEnabled = true
+		pong.TunnelAttached = int32(s.tunnel.Health().Attached)
+	}
+	return pong, nil
 }
 
 func (s *Server) Self(ctx context.Context, _ *pb.Empty) (*pb.SelfInfo, error) {
@@ -265,6 +284,59 @@ func (s *Server) Close() error {
 	return nil
 }
 
+// Shutdown ends every long-lived stream this server serves — the
+// reverse-tunnel pool, the event/audit subscriptions, log follows — so that
+// the management server sees them close (and reopens them against the next
+// instance) and grpc.Server.GracefulStop can return. Those handlers only end
+// when the *client* closes the stream, so without this call GracefulStop
+// waits forever, the orchestrator's stop grace expires and the process is
+// SIGKILLed with the streams still open. A killed process leaves the kernel
+// to close the sockets, which an h2 proxy in between (the rc-internet 网闸)
+// does not propagate: the server's pool then stays stuck on a dead connection
+// and the registry relay answers 502 until the server is restarted. Ending
+// the streams while the process is alive carries the close frames through the
+// proxy explicitly. Idempotent.
+func (s *Server) Shutdown() {
+	s.stopOnce.Do(func() { close(s.stopping()) })
+	if s.tunnel != nil {
+		s.tunnel.Detach()
+	}
+}
+
+// stopping returns the channel closed by Shutdown (created on first use so a
+// zero-value Server keeps working).
+func (s *Server) stopping() chan struct{} {
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
+	if s.stop == nil {
+		s.stop = make(chan struct{})
+	}
+	return s.stop
+}
+
+// streamCtx derives a stream's working context: it ends when the stream's own
+// context does or when the server is shutting down, whichever comes first.
+// The caller must cancel it so the watcher goroutine is released. A server
+// that is already shutting down yields an already-cancelled context, so the
+// handler's first ctx.Err() check never races the watcher.
+func (s *Server) streamCtx(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	stop := s.stopping()
+	select {
+	case <-stop:
+		cancel()
+	default:
+		go func() {
+			select {
+			case <-stop:
+			case <-ctx.Done():
+			}
+			cancel()
+		}()
+	}
+	return ctx, cancel
+}
+
 // tokenFromContext extracts the bearer token from incoming gRPC metadata.
 func tokenFromContext(ctx context.Context) string {
 	md, ok := metadata.FromIncomingContext(ctx)
@@ -401,6 +473,40 @@ func (s *Server) ListNodes(ctx context.Context, _ *pb.Empty) (*pb.ListNodesRespo
 	views, err := s.orch.ListNodesView(ctx)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, err.Error())
+	}
+	// 轻量宿主机统计 fan-out：HostStats 每节点 ~1s（/proc 双快照，节点侧
+	// 5s 缓存），并发执行、单节点 3s 硬超时，总耗时 ≈1-1.5s。超时/失败的
+	// 节点保持 reachable=false（与 WatchNodeStats 流式路径同一语义）。
+	//
+	// 修复：此前本 RPC 只返回 ListNodesView 基础视图——reachable 恒为
+	// false、统计恒为 0（统计被移到流式路径后遗留）。MCP node_list、UI
+	// 首屏和服务端 nodes 缓存都消费本 RPC，于是健康集群被持续显示成
+	// 「全部节点离线/0 容器」，诱发误判（见 2026-12-08 自然灾害集群排障）。
+	statsDone := make(chan struct{})
+	go func() {
+		defer close(statsDone)
+		s.orch.StreamNodeStats(ctx, views, 3*time.Second, func(st orchestrator.NodeViewStats) {
+			for i := range views {
+				if views[i].ID != st.NodeID {
+					continue
+				}
+				// 每个节点 ID 只有一个 emitter 写对应下标，无数据竞争
+				//（与 nodeagent.LocalStats 的并发写同一约定）。
+				views[i].Reachable = st.Reachable
+				views[i].CPUPercent = st.CPUPercent
+				views[i].MemPercent = st.MemPercent
+				views[i].MemBytes = st.MemTotal
+				views[i].ContainerCount = st.ContainerCount
+				return
+			}
+		})
+	}()
+	select {
+	case <-ctx.Done():
+		// 调用方先到超时：等 fan-out 收尾（3s 预算硬约束，不会久挂）再
+		// 读 views，避免与仍在写入的 emitter 竞争；结果随后被丢弃。
+		<-statsDone
+	case <-statsDone:
 	}
 	nodes := make([]*pb.Node, 0, len(views))
 	for _, v := range views {

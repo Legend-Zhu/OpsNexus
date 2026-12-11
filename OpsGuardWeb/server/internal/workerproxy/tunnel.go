@@ -3,6 +3,7 @@ package workerproxy
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -10,10 +11,42 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gitee.com/legeosoft_legendzhu/OpsGuard/OpsGuardWeb/server/internal/workerproxy/pb"
 	"google.golang.org/grpc/metadata"
+)
+
+// ErrTunnelUnhealthy 表示池内流连续「刚建立就结束」。这几乎总是底层
+// TCP/HTTP2 连接已被中间设备判死却仍被伪装成健康（h2 应用层代理在后端腿死亡
+// 后代答 PING，见 docs 镜像隧道中继方案.md §12.1）——在这条连接上重开流永远
+// 不会成功，唯一出路是丢弃整个 grpc.Conn 重建（等价于人工重启 server，但只
+// 影响这一个集群）。
+var ErrTunnelUnhealthy = errors.New("tunnel streams keep failing immediately; underlying connection looks dead")
+
+const (
+	// unhealthyStreamLifetime 是一条流「刚建立就结束」的判定阈值。正常流的生命
+	// 周期是整个集群的存活期（小时级），秒级结束只可能是连接坏了。
+	unhealthyStreamLifetime = 5 * time.Second
+	// unhealthyStreamStreak 是判定底层连接不可用所需的连续次数。取 3 是为了让
+	// 偶发的单次抖动（worker 滚动重启等）不触发连接重建。
+	unhealthyStreamStreak = 3
+
+	// watchdogMaxFails 是判定连接已死所需的连续 Ping 失败次数。
+	watchdogMaxFails = 2
+	// watchdogStaleStreak 是判定池子已失效所需的连续「Worker 报告的活流数少
+	// 于本端握着的流数」次数。取 2 与 Ping 失败判定对齐：流刚开出来还没到达
+	// Worker 的一瞬，以及 Worker 侧探活拆掉一条流到本端重开之间，都是会自行
+	// 收敛的短暂不一致，不该触发重建。
+	watchdogStaleStreak = 2
+)
+
+var (
+	// watchdogInterval 是连接级活性探测周期，watchdogTimeout 是单次 Ping 的
+	// 超时。声明为变量只为让测试能缩短周期。
+	watchdogInterval = 30 * time.Second
+	watchdogTimeout  = 5 * time.Second
 )
 
 // tunnelChunkSize 是每条响应帧的最大 body 字节数。响应体 ≤ chunkSize 时按
@@ -91,16 +124,39 @@ func (c *Client) ServeTunnel(ctx context.Context, localBase string, relay RelayC
 	hcRegistry := &http.Client{}
 
 	log.Info("tunnel pool starting", "target", c.target, "streams", n)
+
+	// poolCtx 是池级上下文：任一条流判定底层连接已死时取消它，让所有流一起
+	// 退出、ServeTunnel 返回，上层（idptunnel.runWithReconnect）随即丢弃这个
+	// Client 并新建 grpc.Conn——新 TCP 连接才能让网闸重建后端腿。
+	poolCtx, poolCancel := context.WithCancel(ctx)
+	defer poolCancel()
+	var unhealthy atomic.Bool
+	markUnhealthy := func() {
+		if unhealthy.CompareAndSwap(false, true) {
+			log.Warn("tunnel pool unhealthy, forcing connection rebuild", "target", c.target)
+			poolCancel()
+		}
+	}
+
+	// 连接级活性看护（见 watchdog 注释）。与 runOneTunnelStream 的「流秒断」
+	// 判定互补：那条路只在流结束时才生效，而代理吞掉关闭信号时流永不结束。
+	// open 记录本池当前握着的流数，供 watchdog 与 Worker 报告的池状态比对。
+	var open atomic.Int32
+	go c.watchdog(poolCtx, log, markUnhealthy, &open)
+
 	var wg sync.WaitGroup
 	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			c.runOneTunnelStream(ctx, hcIdp, hcRegistry, localBase, relay, log)
+			c.runOneTunnelStream(poolCtx, hcIdp, hcRegistry, localBase, relay, log, markUnhealthy, &open)
 		}()
 	}
 	wg.Wait()
 	log.Info("tunnel pool stopped", "target", c.target)
+	if unhealthy.Load() {
+		return ErrTunnelUnhealthy
+	}
 	return ctx.Err()
 }
 
@@ -116,8 +172,16 @@ func (c *Client) ServeTunnel(ctx context.Context, localBase string, relay RelayC
 // stream from its pool; without it the stale stream stays borrowable and relay
 // requests sent on it hang until the caller times out (the "context canceled"
 // relay errors that accumulate over long uptime).
-func (c *Client) runOneTunnelStream(ctx context.Context, hcIdp, hcRegistry *http.Client, localBase string, relay RelayConfig, log *slog.Logger) {
+//
+// open counts the streams this pool currently holds open (Tunnel returned and
+// serveOneStream not yet back); the watchdog compares it with what the Worker
+// reports in its pool.
+func (c *Client) runOneTunnelStream(ctx context.Context, hcIdp, hcRegistry *http.Client, localBase string, relay RelayConfig, log *slog.Logger, onUnhealthy func(), open *atomic.Int32) {
 	backoff := time.Second
+	// fastFails 只统计「流建立成功、但活不过 unhealthyStreamLifetime」的次数。
+	// Tunnel() 直接返回错误（worker 真不可达）不计入——那是网络/进程问题，该
+	// 走退避重试而不是重建连接。
+	fastFails := 0
 	for {
 		if ctx.Err() != nil {
 			return
@@ -135,12 +199,28 @@ func (c *Client) runOneTunnelStream(ctx context.Context, hcIdp, hcRegistry *http
 			streamCancel()
 			log.Warn("tunnel stream open failed, retrying", "target", c.target, "err", err)
 		} else {
+			open.Add(1)
+			started := time.Now()
 			err = c.serveOneStream(ctx, stream, hcIdp, hcRegistry, localBase, relay, log)
+			open.Add(-1)
 			_ = stream.CloseSend()
 			streamCancel() // fully terminate so the worker revokes this stream from its pool
+			if time.Since(started) < unhealthyStreamLifetime {
+				fastFails++
+			} else {
+				fastFails = 0 // 活过阈值说明这条连接确实能通，重新计数
+			}
 			if err != nil && ctx.Err() == nil {
 				log.Debug("tunnel stream ended, reopening", "target", c.target, "err", err)
 			}
+		}
+		if fastFails >= unhealthyStreamStreak {
+			log.Warn("tunnel stream keeps dying immediately, rebuilding connection",
+				"target", c.target, "streak", fastFails)
+			if onUnhealthy != nil {
+				onUnhealthy()
+			}
+			return
 		}
 		if ctx.Err() != nil {
 			return
@@ -154,6 +234,84 @@ func (c *Client) runOneTunnelStream(ctx context.Context, hcIdp, hcRegistry *http
 			backoff *= 2
 		}
 	}
+}
+
+// watchdog 做 gRPC 连接级活性探测，专门覆盖 runOneTunnelStream 覆盖不到的
+// 那一类故障：流「永不结束」。
+//
+// 2026-11-19 rc-internet 实况：worker 侧 gRPC keepalive（15s/5s）判死并关闭
+// 连接，而网闸（h2 应用层代理）吞掉关闭信号、继续在前端腿代答 PING。于是
+// server 侧 serveOneStream 永远阻塞在 Recv()，既不返回也不重连，池子静默卡死
+// （worker attached=0 / revoked_total=16，server 20 分钟零日志，/v2/ 持续 502），
+// 只有人工重启 server 才能恢复。runOneTunnelStream 的 fastFails 判定对此结构性
+// 失明——它等的是「流结束得太快」，而这些流根本不结束。
+//
+// 这里用 unary Ping 而不是继续依赖 keepalive：代理能伪造 h2 PING/PONG，却造不
+// 出 gRPC 业务响应。连续失败即判定连接已死 → 取消整池 → ServeTunnel 返回
+// ErrTunnelUnhealthy → 上层丢弃 Client 重建 grpc.Conn（新 TCP 源端口，逼网闸重建
+// 后端腿）。效果等价于「自动重启 server」，但只作用于该集群。
+//
+// Ping 成功并不等于池子可用（2026-11-29 rc-internet 实况）：worker 优雅停机
+// 时连接收到 GOAWAY 进入 draining，池里的 16 条流留在旧连接上卡在 Recv()，
+// 而新的 unary Ping 被 grpc 路由到新连接——worker 一起来 Ping 就恢复，看门狗
+// 报「recovered」，worker 侧的池却一直是空的（attached=0），/v2/ 持续 502。
+// 所以 Ping 通了之后还要对账：worker 在 Pong 里报告自己池里的活流数
+// （tunnel_attached），连续 watchdogStaleStreak 次少于本端握着的流数（open）
+// 同样判定池子失效 → markUnhealthy 重建。
+func (c *Client) watchdog(ctx context.Context, log *slog.Logger, onUnhealthy func(), open *atomic.Int32) {
+	t := time.NewTicker(watchdogInterval)
+	defer t.Stop()
+	fails, stale := 0, 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		pingCtx, cancel := context.WithTimeout(ctx, watchdogTimeout)
+		pong, err := c.pingPong(pingCtx)
+		cancel()
+		if err == nil {
+			if fails > 0 {
+				log.Info("tunnel watchdog recovered", "target", c.target, "prev_fails", fails)
+			}
+			fails = 0
+			if poolIsStale(pong, open.Load()) {
+				stale++
+				log.Warn("tunnel pool stale: worker reports fewer live tunnel streams than this server holds open",
+					"target", c.target, "open", open.Load(), "worker_attached", pong.GetTunnelAttached(), "streak", stale)
+				if stale >= watchdogStaleStreak {
+					onUnhealthy()
+					return
+				}
+				continue
+			}
+			if stale > 0 {
+				log.Info("tunnel pool consistent again", "target", c.target, "open", open.Load(), "worker_attached", pong.GetTunnelAttached())
+			}
+			stale = 0
+			continue
+		}
+		if ctx.Err() != nil {
+			return // 池已被取消，不是连接故障
+		}
+		fails++
+		stale = 0
+		log.Warn("tunnel watchdog ping failed", "target", c.target, "err", err, "streak", fails)
+		if fails >= watchdogMaxFails {
+			onUnhealthy()
+			return
+		}
+	}
+}
+
+// poolIsStale 报告一次成功的 Ping 是否与池子的真实状态矛盾：worker 提供
+// 隧道服务，却报告自己池里的活流数少于本端握着的流数。最尖锐的情形是本端
+// 握着 16 条、worker 报 0——worker 在会代答心跳的 h2 代理后面重启过，本端的
+// 流全卡死在旧连接上。旧 worker（Pong 没有隧道字段）或本端一条流都没开着时
+// 无从矛盾，一律不判。
+func poolIsStale(pong *pb.Pong, open int32) bool {
+	return open > 0 && pong.GetTunnelEnabled() && pong.GetTunnelAttached() < open
 }
 
 // serveOneStream reads forwarded requests off one bidi stream and proxies each

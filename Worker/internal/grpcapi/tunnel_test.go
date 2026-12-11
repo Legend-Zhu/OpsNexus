@@ -344,3 +344,58 @@ func TestTunnelPoolConcurrent(t *testing.T) {
 		}
 	}
 }
+
+// TestHealthTracksAttachAndRevoke 覆盖观测面：池健康快照必须能区分「有流挂载」
+// 与「流被回收」。此前 revoke 完全静默，线上只能靠 nsenter+ss 数连接年龄反推
+// 池状态（见 docs 镜像隧道中继方案.md §12.1）。
+func TestHealthTracksAttachAndRevoke(t *testing.T) {
+	f := newFakeTunnelStream()
+	m := startTunnel(t, f)
+
+	h := m.Health()
+	if h.Attached != 1 || h.Idle != 1 || h.PoolSize != 4 {
+		t.Fatalf("health after attach = %+v, want attached=1 idle=1 pool_size=4", h)
+	}
+
+	f.cancel()
+	for i := 0; i < 200; i++ {
+		if m.Health().Attached == 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	h = m.Health()
+	if h.Attached != 0 {
+		t.Fatalf("attached after cancel = %d, want 0", h.Attached)
+	}
+	if h.RevokedTotal != 1 {
+		t.Fatalf("revoked_total = %d, want 1", h.RevokedTotal)
+	}
+	if !h.Closed && h.Idle != 0 {
+		t.Fatalf("idle after revoke = %d, want 0 (dead entry must not count as idle)", h.Idle)
+	}
+}
+
+// TestReleaseMarksRelayOK 验证「最近一次成功中继」时间只在一次完整往返后才
+// 更新——这是把「池里有流」和「链路真的能通」分开的关键指标。
+func TestReleaseMarksRelayOK(t *testing.T) {
+	f := newFakeTunnelStream()
+	m := startTunnel(t, f)
+
+	if h := m.Health(); h.LastRelayOKAge != -1 {
+		t.Fatalf("last_relay_ok_age before any relay = %d, want -1 (never)", h.LastRelayOKAge)
+	}
+
+	go func() {
+		req := <-f.reqs
+		f.respCh <- frameResp(req.Id, 200, http.Header{}, []byte("ok"), 0, true)
+	}()
+
+	if _, err := m.RoundTrip(http.MethodGet, "/v2/", nil, nil, 5*time.Second); err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	h := m.Health()
+	if h.LastRelayOKAge < 0 {
+		t.Fatalf("last_relay_ok_age = %d after a successful relay, want >= 0", h.LastRelayOKAge)
+	}
+}

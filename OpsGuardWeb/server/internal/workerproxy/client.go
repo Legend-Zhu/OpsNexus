@@ -25,6 +25,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -69,6 +70,40 @@ func (c *Client) SetCache(st *store.Store, clusterName string) {
 	c.clusterName = clusterName
 }
 
+// clientKeepalive 客户端主动 keepalive。server→worker 的 gRPC 要跨网闸/NAT
+//（171.x 与 189.6 网段隔离、单向映射），网闸对空闲 TCP 映射的静默回收对两端
+// 都不可见（无 RST）：worker 服务端的 15s keepalive ping 进黑洞后 5s 判死，
+// 但若关闭报文同样被吞，客户端连接池里的死连接会一直被当作健康——落在上面
+// 的集群健康探测直接失败，UI 把集群标成「离线」，gRPC 重连后又自愈，表现为
+// 间歇性离线抖动（2026-12-08 自然灾害集群误报的根因）。客户端每 30s 主动
+// ping（无活跃 RPC 也 ping）、10s 无 ack 判死重连，死连接最多存活 40s。
+// worker 服务端未配置 KeepaliveEnforcementPolicy，30s 间隔不会触发
+// 「too many pings」GOAWAY。
+var clientKeepalive = keepalive.ClientParameters{
+	Time:                30 * time.Second,
+	Timeout:             10 * time.Second,
+	PermitWithoutStream: true,
+}
+
+// grpcServiceConfig waitForReady + UNAVAILABLE 重试：即使调用恰好落在刚判死的
+// 连接上（keepalive 40s 窗口内的残余竞态），也等待重连/换连接重试，而不是把
+// Unavailable 直接抛给集群健康探测（probe 5s 预算足够覆盖重连退避）。重试只
+// 针对 UNAVAILABLE（连接层失败）；DEADLINE_EXCEEDED 不重试——ctx 预算已耗尽，
+// 重试只会把尾延迟翻倍。
+const grpcServiceConfig = `{
+  "methodConfig": [{
+    "name": [{"service": "opsguard.v1.ManagementService"}],
+    "waitForReady": true,
+    "retryPolicy": {
+      "maxAttempts": 3,
+      "initialBackoff": "0.5s",
+      "maxBackoff": "2s",
+      "backoffMultiplier": 2,
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  }]
+}`
+
 // New 创建 Worker gRPC 客户端。baseURL 是 Worker 的 gRPC 端点
 // (http(s)://host:9080 或 host:9080)；token 作为 bearer 元数据。
 func New(baseURL, token string) *Client {
@@ -89,6 +124,9 @@ func New(baseURL, token string) *Client {
 		// 与 worker 服务端的对称设置配合，解除数量级瓶颈。
 		grpc.WithInitialWindowSize(32<<20),
 		grpc.WithInitialConnWindowSize(64<<20),
+		// 跨网闸链路保活与瞬断韧性，见 clientKeepalive / grpcServiceConfig。
+		grpc.WithKeepaliveParams(clientKeepalive),
+		grpc.WithDefaultServiceConfig(grpcServiceConfig),
 	)
 	if err != nil {
 		// grpc.NewClient only errors on an invalid target string; fall back to
@@ -322,10 +360,17 @@ type FlowCheckResult struct {
 
 // Ping 探测 Worker 存活（gRPC Ping RPC）。
 func (c *Client) Ping(ctx context.Context) error {
+	_, err := c.pingPong(ctx)
+	return err
+}
+
+// pingPong 是 Ping 的带响应版本：隧道看门狗要读 Worker 报告的隧道池状态
+// （tunnel_enabled / tunnel_attached），只拿 error 会把它丢掉。
+func (c *Client) pingPong(ctx context.Context) (*pb.Pong, error) {
 	cctx, cancel := c.callCtx(ctx)
 	defer cancel()
-	_, err := c.stub.Ping(cctx, &pb.Empty{})
-	return c.wrapErr(err)
+	resp, err := c.stub.Ping(cctx, &pb.Empty{})
+	return resp, c.wrapErr(err)
 }
 
 // Self 获取 Worker 所在节点的 swarm 角色。
@@ -596,6 +641,41 @@ func (c *Client) Audit(ctx context.Context, action string, limit int) (json.RawM
 		return nil, c.wrapErr(err)
 	}
 	return json.RawMessage(resp.GetEntriesJson()), nil
+}
+
+// AuditEntry 一条 Worker 审计记录（Worker internal/audit.Entry 的 JSON 形态）。
+type AuditEntry struct {
+	Seq     int64  `json:"seq,omitempty"` // 单调递增序号
+	ID      string `json:"id"`
+	TS      string `json:"ts"`     // RFC3339Nano
+	Actor   string `json:"actor"`  // 调用方身份（token 名 / 远端地址）
+	Action  string `json:"action"` // deploy | update | scale | restart | remove | exec_in_container | exec_host_command | image_distribute
+	Service string `json:"service,omitempty"`
+	Command string `json:"command,omitempty"` // exec / 宿主机命令（Worker 侧已截断）
+	Target  string `json:"target,omitempty"`  // 节点 / 容器 / 副本
+	OK      bool   `json:"ok"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+// AuditEntries 获取审计记录（解码后的结构体，供需要定型输出的调用方使用——
+// MCP 工具的输出 schema 按结构体生成，json.RawMessage 会被推成整数数组）。
+// Worker 无记录时 entries 序列化为 null，归一为空数组。
+func (c *Client) AuditEntries(ctx context.Context, action string, limit int) ([]AuditEntry, error) {
+	raw, err := c.Audit(ctx, action, limit)
+	if err != nil {
+		return nil, err
+	}
+	entries := []AuditEntry{}
+	if len(raw) == 0 {
+		return entries, nil
+	}
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return nil, fmt.Errorf("decode audit entries: %w", err)
+	}
+	if entries == nil {
+		entries = []AuditEntry{}
+	}
+	return entries, nil
 }
 
 // intsToInt32s converts a Go int slice to the protobuf int32 slice used by the

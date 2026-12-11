@@ -76,10 +76,24 @@ func (*Empty) Descriptor() ([]byte, []int) {
 }
 
 type Pong struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Status string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	// tunnel_enabled: this Worker serves the reverse tunnel (manager role with
+	// OPSGUARD_TUNNEL_BASE), so tunnel_attached is meaningful. False on
+	// node-role workers and on Workers built before these fields existed.
+	TunnelEnabled bool `protobuf:"varint,2,opt,name=tunnel_enabled,json=tunnelEnabled,proto3" json:"tunnel_enabled,omitempty"`
+	// tunnel_attached: live streams currently in this Worker's tunnel pool —
+	// the Tunnel streams the management server has opened that actually
+	// reached it. The server's tunnel watchdog compares it with the number of
+	// streams it holds open: a Worker reporting fewer means those streams are
+	// dead on the far side (the Worker restarted behind an h2 proxy that keeps
+	// the old connection looking alive) and the pool must be rebuilt on a new
+	// connection. Connection-level pings cannot see this: after a graceful
+	// stop they succeed over a fresh transport while the pool stays stuck on
+	// the draining one.
+	TunnelAttached int32 `protobuf:"varint,3,opt,name=tunnel_attached,json=tunnelAttached,proto3" json:"tunnel_attached,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Pong) Reset() {
@@ -117,6 +131,20 @@ func (x *Pong) GetStatus() string {
 		return x.Status
 	}
 	return ""
+}
+
+func (x *Pong) GetTunnelEnabled() bool {
+	if x != nil {
+		return x.TunnelEnabled
+	}
+	return false
+}
+
+func (x *Pong) GetTunnelAttached() int32 {
+	if x != nil {
+		return x.TunnelAttached
+	}
+	return 0
 }
 
 type SelfInfo struct {
@@ -3626,9 +3654,11 @@ var File_opsguard_proto protoreflect.FileDescriptor
 const file_opsguard_proto_rawDesc = "" +
 	"\n" +
 	"\x0eopsguard.proto\x12\vopsguard.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\a\n" +
-	"\x05Empty\"\x1e\n" +
+	"\x05Empty\"n\n" +
 	"\x04Pong\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\"\xba\x01\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12%\n" +
+	"\x0etunnel_enabled\x18\x02 \x01(\bR\rtunnelEnabled\x12'\n" +
+	"\x0ftunnel_attached\x18\x03 \x01(\x05R\x0etunnelAttached\"\xba\x01\n" +
 	"\bSelfInfo\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x12\n" +

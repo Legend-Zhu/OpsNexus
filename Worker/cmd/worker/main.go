@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -37,6 +38,19 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
+)
+
+// Shutdown budgets. Together they must stay below the orchestrator's stop
+// grace (swarm's default is 10s) so the process always exits on its own:
+// a SIGKILLed process leaves its gRPC streams to the kernel, and an h2 proxy
+// in between does not propagate that (the management server's tunnel pool
+// then hangs on a dead connection — rc-internet relay 502, 2026-11-29).
+// Before this budget existed the HTTP step alone waited 10s and GracefulStop
+// blocked forever on the tunnel/subscription streams: every stop was a
+// SIGKILL and no worker ever logged "stopped".
+const (
+	httpShutdownGrace = 3 * time.Second
+	grpcShutdownGrace = 3 * time.Second
 )
 
 func main() {
@@ -279,8 +293,9 @@ func main() {
 	authzMW.PublicPaths = []string{
 		"/.well-known/oauth-protected-resource",
 		"/healthz",
-		"/idp-proxy/", // reverse IdP tunnel: in-cluster services (r-nacos) reach IdP via here, no bearer
-		"/v2/",        // registry relay: in-cluster docker engines pull server-side images via here, no bearer
+		"/healthz/tunnel", // 隧道池健康快照：巡检/排障只读端点，不含敏感信息
+		"/idp-proxy/",     // reverse IdP tunnel: in-cluster services (r-nacos) reach IdP via here, no bearer
+		"/v2/",            // registry relay: in-cluster docker engines pull server-side images via here, no bearer
 	}
 	if agCfg.Auth.Enabled {
 		log.Info("auth enabled", "tokens", len(agCfg.Auth.Tokens))
@@ -335,6 +350,15 @@ func main() {
 				log.Info("registry relay blob cache", "dir", cacheDir, "max_mb", capMB)
 			}
 			mux.Handle("/v2/", registryproxy.Handler(registryProxyAdapter{tunnelMgr}, regCache, log))
+			// 隧道池健康快照（/healthz 保持原样 "ok"，避免动到既有探活契约）。
+			// 排障价值：attached>0 但 last_relay_ok_age 一直增长，就是"池里全是
+			// 僵尸流"——即 §12 那类网闸代答 PING 的场景。
+			mux.HandleFunc("GET /healthz/tunnel", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(tunnelMgr.Health())
+			})
+			// 应用层探活：gRPC keepalive 对"被代理伪装健康的连接"结构性失明。
+			tunnelMgr.StartProber(context.Background(), 30*time.Second, 5*time.Second)
 			log.Info("reverse tunnel enabled", "tunnel_base", tunnelBase,
 				"public_issuer", os.Getenv("OPSGUARD_IDP_PUBLIC_ISSUER"))
 		}
@@ -439,19 +463,43 @@ func main() {
 	signal.Notify(sigc, syscall.SIGINT, syscall.SIGTERM)
 	sig := <-sigc
 	log.Info("shutting down", "signal", sig.String())
+	stopStart := time.Now()
 
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// HTTP: stop accepting, give in-flight requests (registry relay transfers
+	// in particular) a bounded drain, then close whatever is left.
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), httpShutdownGrace)
 	defer shutdownCancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Error("http shutdown error", "err", err)
+		log.Warn("http shutdown: in-flight requests did not finish in time, closing them",
+			"err", err, "grace", httpShutdownGrace)
+		_ = srv.Close()
+	}
+
+	// gRPC: end the long-lived streams first — that carries their close
+	// frames to the management server while this process is still alive and
+	// lets the server reopen them on the next instance — then a bounded
+	// GracefulStop, forcing it if anything is still parked.
+	if mgmt != nil {
+		mgmt.Shutdown()
 	}
 	if grpcSrv != nil {
-		grpcSrv.GracefulStop()
+		stopped := make(chan struct{})
+		go func() {
+			grpcSrv.GracefulStop()
+			close(stopped)
+		}()
+		select {
+		case <-stopped:
+		case <-time.After(grpcShutdownGrace):
+			log.Warn("grpc graceful stop timed out, forcing")
+			grpcSrv.Stop()
+			<-stopped
+		}
 	}
 	if mgmt != nil {
 		_ = mgmt.Close()
 	}
-	log.Info("stopped")
+	log.Info("stopped", "elapsed", time.Since(stopStart).Round(time.Millisecond))
 }
 
 // parseInt64Or parses s as an int64, falling back to def on any error.

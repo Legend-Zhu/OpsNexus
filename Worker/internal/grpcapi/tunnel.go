@@ -50,11 +50,57 @@ type TunnelManager struct {
 	poolSize int
 
 	mu     sync.Mutex
-	idle   []*tunnelConn          // idle streams available for borrowing (uncapped — never drops an offer)
+	idle   []*tunnelConn            // idle streams available for borrowing (uncapped — never drops an offer)
 	live   map[*tunnelConn]struct{} // all attached streams (idle + in-flight); membership == alive
 	closed bool
 	notify chan struct{} // closed to wake blocked borrowers; replaced after each pool change
 	done   chan struct{} // closed when Detach is called, waking all borrowers
+
+	// 观测字段（仅统计，不参与调度）：
+	revoked uint64    // 累计被回收的流数
+	lastOK  time.Time // 最近一次成功中继（一次完整往返）的时间；零值=从未成功
+}
+
+// Health 是隧道池的一次快照，供 /healthz/tunnel 与巡检使用。
+//
+// 它存在的理由：从外部看「池空(attached=0)」与「池里全是僵尸流」完全同形
+// ——两者都表现为 /v2/ 不通，但处置方式相反（前者等重连，后者要重建连接）。
+// 有了 Attached/Idle/LastRelayOKAge 就能一眼分开，不必再靠 ss 数连接反推。
+type Health struct {
+	Attached       int    `json:"attached"`          // 已挂载的流数（handler 存活）
+	Idle           int    `json:"idle"`              // 可直接借用的空闲流数（已剔除 idle 里的死条目）
+	PoolSize       int    `json:"pool_size"`         // 配置的池大小
+	RevokedTotal   uint64 `json:"revoked_total"`     // 累计回收的流数
+	LastRelayOKAge int64  `json:"last_relay_ok_age"` // 距上次成功中继的秒数；-1=从未成功
+	Closed         bool   `json:"closed"`            // 池是否已 Detach
+}
+
+// Health 返回当前隧道池快照。
+//
+// Idle 统计的是「活着且可直接借用」的流，而不是 idle 切片的长度：池设计上会
+// 把已死的流留在 idle 里，等 borrow 时跳过（见 revoke 注释）。把死条目算作
+// 空闲会让排障得出「池里有空闲流」的错误结论。
+func (m *TunnelManager) Health() Health {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	idleLive := 0
+	for _, tc := range m.idle {
+		if _, ok := m.live[tc]; ok {
+			idleLive++
+		}
+	}
+	h := Health{
+		Attached:       len(m.live),
+		Idle:           idleLive,
+		PoolSize:       m.poolSize,
+		RevokedTotal:   m.revoked,
+		Closed:         m.closed,
+		LastRelayOKAge: -1,
+	}
+	if !m.lastOK.IsZero() {
+		h.LastRelayOKAge = int64(time.Since(m.lastOK).Seconds())
+	}
+	return h
 }
 
 // tunnelConn wraps one bidi Tunnel stream plus a cancel that tears it down.
@@ -123,6 +169,49 @@ func (m *TunnelManager) Available() bool {
 	return !m.closed && len(m.live) > 0
 }
 
+// StartProber 启动周期性应用层探活。这是 gRPC keepalive 的必要补充：
+// keepalive 只验证「TCP/HTTP2 对端还在」，而 h2 应用层代理（网闸）在后端腿
+// 死亡后会代答 PING（docs 镜像隧道中继方案.md §12.1 抓包实锤），于是连接在
+// 传输层永远"健康"，池里的流却一个都送不到管理端——传输层探活对此结构性
+// 失明。只有真正走一趟 /v2/ 才能证实链路可用。
+//
+// 探活失败时 RoundTrip 会 teardown 那条流（见其实现），worker 侧的 Tunnel
+// handler 随之返回，管理端收到 EOF 后重开新流；管理端再据「新流是否同样秒断」
+// 决定是否重建整个 gRPC 连接（workerproxy.ErrTunnelUnhealthy）。
+func (m *TunnelManager) StartProber(ctx context.Context, interval, timeout time.Duration) {
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	go func() {
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-m.done:
+				return
+			case <-t.C:
+			}
+			if !m.Available() {
+				continue
+			}
+			// GET /v2/ 是隧道白名单里最轻的端点（内嵌 registry 的版本探测）。
+			if _, err := m.RoundTrip(http.MethodGet, "/v2/", nil, nil, timeout); err != nil {
+				// 池全忙时 borrow 会等到超时——那不是链路故障，别误报成告警。
+				if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+					m.log.Debug("tunnel probe skipped (pool busy)", "err", err)
+					continue
+				}
+				m.log.Warn("tunnel probe failed", "path", "/v2/", "err", err)
+			}
+		}
+	}()
+}
+
 // offer registers a freshly attached stream as idle in the pool. The idle list
 // is uncapped so a freshly-(re)connected server's streams are NEVER dropped
 // even when stale streams from a previous connection still occupy the pool — a
@@ -146,8 +235,14 @@ func (m *TunnelManager) offer(tc *tunnelConn) {
 func (m *TunnelManager) revoke(tc *tunnelConn) {
 	m.mu.Lock()
 	delete(m.live, tc)
+	m.revoked++
+	live, idle, total := len(m.live), len(m.idle), m.revoked
 	m.wake()
 	m.mu.Unlock()
+	// 打点理由：流被回收是「池空 / 中继卡死」排查的第一手线索。此前这里完全
+	// 静默（docs 镜像隧道中继方案.md §12.1「无任何 WARN 日志」），排查只能靠
+	// nsenter + ss 数连接年龄反推。
+	m.log.Info("tunnel stream revoked", "live", live, "idle", idle, "revoked_total", total)
 }
 
 // borrow takes an idle stream from the pool, skipping any that died while
@@ -191,6 +286,8 @@ func (m *TunnelManager) release(tc *tunnelConn) {
 	_, alive := m.live[tc]
 	if alive && !m.closed {
 		m.idle = append(m.idle, tc)
+		// 一次成功的完整往返（请求已送达并拿到响应）——lastOK 的唯一来源。
+		m.lastOK = time.Now()
 		m.wake()
 	}
 	m.mu.Unlock()
@@ -383,15 +480,15 @@ func contentLengthOf(h http.Header) int64 {
 // error) so the server-side relay goroutine doesn't block waiting on a peer
 // that stopped draining.
 type tunnelStreamReader struct {
-	mgr      *TunnelManager
-	conn     *tunnelConn
-	stream   pb.ManagementService_TunnelServer
-	ctx      context.Context
-	cl       int64 // upstream Content-Length, -1 unknown
-	received int64
-	eof      bool
-	buf      []byte
-	aborted  bool
+	mgr       *TunnelManager
+	conn      *tunnelConn
+	stream    pb.ManagementService_TunnelServer
+	ctx       context.Context
+	cl        int64 // upstream Content-Length, -1 unknown
+	received  int64
+	eof       bool
+	buf       []byte
+	aborted   bool
 	closeOnce sync.Once
 }
 
