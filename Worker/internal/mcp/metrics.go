@@ -124,12 +124,74 @@ func (h *Handler) registerToolsMetrics(s *mcp.Server) {
 			return nil, hostOut{}, fmt.Errorf("command is required")
 		}
 		out, err := h.execHost(ctx, in.Command, in.Node)
+		h.auditHostExec(ctx, in, out, err)
 		if err != nil {
 			return nil, hostOut{}, err
 		}
-		h.auditAction(ctx, audit.ActionHostExec, in.Command, in.Node, true, "")
 		return nil, out, nil
 	})
+}
+
+// auditHostExec records an exec_host_command call. The entry is a success
+// only when the command actually ran on every targeted node: the fan-out
+// reports a node that never executed it (node unreachable, or its policy
+// refusing host execution) as a result with a negative exit code rather than
+// as an error, so a blanket "ok" logged policy-refused commands as executed.
+// The command's own exit status does not fail the entry (same convention as
+// exec_in_container) but is spelled out in the detail.
+func (h *Handler) auditHostExec(ctx context.Context, in hostIn, out hostOut, err error) {
+	if h.audit == nil {
+		return
+	}
+	if err != nil {
+		h.auditAction(ctx, audit.ActionHostExec, in.Command, in.Node, false, err.Error())
+		return
+	}
+	ok, detail := hostExecVerdict(out)
+	h.auditAction(ctx, audit.ActionHostExec, in.Command, in.Node, ok, detail)
+}
+
+// hostExecVerdict turns a host-command fan-out into the audit verdict: ok
+// when no node skipped the command, plus a detail naming where it ran with
+// which exit code and, for skipped nodes, the first reason.
+func hostExecVerdict(out hostOut) (ok bool, detail string) {
+	exits := make([]string, 0, len(out.Results))
+	skipped := 0
+	var firstSkip string
+	for _, r := range out.Results {
+		if r.ExitCode < 0 { // execHost's marker: the command never ran on this node
+			skipped++
+			if firstSkip == "" {
+				firstSkip = strings.TrimSpace(r.Node + ": " + r.Output)
+			}
+			continue
+		}
+		exits = append(exits, r.Node+"="+itoa(r.ExitCode))
+	}
+	if len(exits) == 0 {
+		return false, clipAuditText(fmt.Sprintf("not executed on any of %d node(s); %s", len(out.Results), firstSkip), auditDetailMax)
+	}
+	detail = fmt.Sprintf("ran on %d/%d node(s), exit %s", len(exits), len(out.Results), strings.Join(exits, " "))
+	if skipped > 0 {
+		detail += fmt.Sprintf("; not executed on %d node(s): %s", skipped, firstSkip)
+	}
+	return skipped == 0, clipAuditText(detail, auditDetailMax)
+}
+
+// auditCommandMax / auditDetailMax bound the two free-text audit fields (in
+// runes, so a Chinese command is not cut mid-character).
+const (
+	auditCommandMax = 200
+	auditDetailMax  = 300
+)
+
+// clipAuditText shortens s to max runes, marking the cut with "...".
+func clipAuditText(s string, max int) string {
+	rs := []rune(s)
+	if len(rs) <= max {
+		return s
+	}
+	return string(rs[:max]) + "..."
 }
 
 // auditAction records a command-execution action in the audit log. The actor
@@ -139,17 +201,13 @@ func (h *Handler) auditAction(ctx context.Context, action audit.Action, command,
 	if h.audit == nil {
 		return
 	}
-	cmd := command
-	if len(cmd) > 200 {
-		cmd = cmd[:200] + "..."
-	}
 	h.audit.Add(audit.Entry{
 		Actor:   audit.ActorFromContext(ctx),
 		Action:  action,
-		Command: cmd,
+		Command: clipAuditText(command, auditCommandMax),
 		Target:  target,
 		OK:      ok,
-		Detail:  detail,
+		Detail:  clipAuditText(detail, auditDetailMax),
 	})
 }
 
