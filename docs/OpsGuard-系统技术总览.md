@@ -274,5 +274,5 @@ server 始终是 gRPC **客户端**，Worker 是**服务端**（gRPC `:9080`）�
 
 - proto 变更：`proto/gen.sh` 双端生成；环境无 protoc / 无 module proxy 时，回退 `Worker/cmd/genpatch`（`genpatch.exe` 即其产物）离线给两端 pb.go 打 TunnelFrame 字段增量补丁，幂等且带 verify 往返校验。
 - Worker 构建：`Worker/deploy/Dockerfile`（golang:1.25-alpine 多阶段，CGO_ENABLED=0 静态编译，alpine 3.20 运行时）；版本号经 `-ldflags` 注入 `internal/version`。
-- server 构建：`OpsGuardWeb/deploy/Dockerfile`，产物内含 `web/dist`；前端独立 `npm run build`（vue-tsc 校验）。
+- server 发版（1.2.51 起）：**FROM scratch 平台传包构建**——本机交叉编译（CGO_ENABLED=0 linux/amd64）+ `deploy/server-release/`（mergetar.go/mkzip.go 合成 rootfs.tar 再打 zip）→ MCP `build_upload_begin`/`build_submit` 进内嵌仓库 → 宿主机 `docker pull` + 换容器（约 10s 空窗，**先 pull 后 rm**）。不再 `FROM 上一版` 叠层（84MB，旧模式 140MB 滚雪球）；完整 SOP 与踩坑记录见 `deploy/server-release/README.md`。前端 `npm run build`（vue-tsc 校验）后并入同一 zip。
 - 前端开发：`web/` 下 Vite dev 5173，`/api` 代理到 `http://localhost:8090`。
