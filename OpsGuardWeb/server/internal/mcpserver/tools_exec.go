@@ -86,7 +86,7 @@ func (h *Handler) callWorkerTool(ctx context.Context, cluster, tool string, args
 
 func (h *Handler) registerExecTools(s *mcp.Server) {
 	// service_exec（容器内执行）
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_exec",
 		Description: "Run a command inside a running task container of a service (diagnostics: cat config, curl localhost, ss -tlnp …). Read-only intent recommended; subject to the worker's command policy. Requires exec scope and the target cluster's MCP access tier set to \"exec\" (cluster detail → MCP 能力).",
 	}, execCluster(h, "service_exec",
@@ -107,7 +107,7 @@ func (h *Handler) registerExecTools(s *mcp.Server) {
 		}))
 
 	// node_exec（宿主机执行）
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "node_exec",
 		Description: "Run a command on the host OS of a node via nsenter (network/namespace diagnostics: ss, ip addr, df). node empty = ALL nodes — be explicit. Highest-risk tool: requires exec scope + the target cluster's MCP access tier set to \"exec\"; worker command policy still applies.",
 	}, execCluster(h, "node_exec",

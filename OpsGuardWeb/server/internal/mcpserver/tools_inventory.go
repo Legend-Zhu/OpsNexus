@@ -42,7 +42,7 @@ type inventoryRemoveIn struct {
 
 func (h *Handler) registerInventoryTools(s *mcp.Server) {
 	// inventory_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "inventory_list",
 		Description: "List a cluster's managed-object inventory: external objects declared for management (standalone containers / host services), each with its category. OpsGuard-deployed swarm services are NOT here — use service_list.",
 	}, readCluster(h, "inventory_list",
@@ -60,7 +60,7 @@ func (h *Handler) registerInventoryTools(s *mcp.Server) {
 		}))
 
 	// inventory_save
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "inventory_save",
 		Description: "Add or update one managed-object inventory item (standalone container / host service). " + inventoryCategoryHint + " Items with monitoring.enabled sync an alert rule automatically.",
 	}, auditedCluster(h, "inventory_save",
@@ -87,7 +87,7 @@ func (h *Handler) registerInventoryTools(s *mcp.Server) {
 		}))
 
 	// inventory_remove
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "inventory_remove",
 		Description: "Delete a managed-object inventory item (and any alert rule synced from it). Destructive: requires confirm=true.",
 	}, auditedCluster(h, "inventory_remove",

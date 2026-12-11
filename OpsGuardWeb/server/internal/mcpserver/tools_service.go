@@ -137,7 +137,10 @@ type serviceLogsOut struct {
 }
 
 type serviceAuditOut struct {
-	Items json.RawMessage `json:"items"`
+	// Items 必须是对象数组：这里曾用 json.RawMessage，go-sdk 据此生成的输出
+	// schema 把 items 描述成整数数组，真实记录（对象数组）过不了服务端输出
+	// 校验，工具整体不可用。
+	Items []workerproxy.AuditEntry `json:"items"`
 }
 
 func toWorkloadOut(w workerproxy.Workload) workloadOut {
@@ -150,7 +153,7 @@ func toWorkloadOut(w workerproxy.Workload) workloadOut {
 
 func (h *Handler) registerServiceTools(s *mcp.Server) {
 	// service_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_list",
 		Description: "List swarm services in a cluster with image and replica status.",
 	}, readCluster(h, "service_list",
@@ -172,7 +175,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_get
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_get",
 		Description: "Get one service: tasks, health counts, ports, and the current config snapshot (use it as the base for service_update).",
 	}, readCluster(h, "service_get",
@@ -200,7 +203,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_deploy
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_deploy",
 		Description: "Deploy a new service from a Worker config (YAML/JSON). Images built via build_submit are referenced as registry.opsguard/<name>:<tag>. Returns a pending operation; poll service_operation. Replicas/ports/env/image are fields of the config, not of this tool. Optional category sets the page '分类' column (service.labels.category).",
 	}, auditedCluster(h, "service_deploy",
@@ -225,9 +228,9 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_update
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_update",
-		Description: "Rolling-update a service with a new full config (get current via service_get.config, edit, submit). Returns a pending operation. Pass category to set/keep the page '分类' (service.labels.category); empty keeps what the config carries.",
+		Description: "Rolling-update a service with a new full config (get current via service_get.config, edit, submit). Returns a pending operation. Pass category to set/keep the page '分类' (service.labels.category); empty keeps what the config carries. A config without a monitoring block (or an empty one) leaves the service's registered monitoring untouched; to change or stop monitoring include the block (an explicit `enabled: false` turns it off).",
 	}, auditedCluster(h, "service_update",
 		func(in serviceUpdateIn) string { return in.Cluster },
 		func(in serviceUpdateIn) map[string]string {
@@ -243,12 +246,12 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 			if err != nil {
 				return opOut{}, err
 			}
-			_ = h.deps.Clusters.SaveServiceConfig(in.Cluster, in.Service, cfg)
+			_ = h.deps.Clusters.SaveServiceConfigPreservingMonitoring(in.Cluster, in.Service, cfg)
 			return toOpOut(op), nil
 		}))
 
 	// service_scale
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_scale",
 		Description: "Scale a service to the given replica count. replicas=0 stops the service and requires confirm=true.",
 	}, auditedCluster(h, "service_scale",
@@ -272,7 +275,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_restart
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_restart",
 		Description: "Force swarm to re-create a service's tasks (rolling restart). Use for stuck tasks or to reload the image tag digest.",
 	}, auditedCluster(h, "service_restart",
@@ -293,7 +296,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_remove
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_remove",
 		Description: "Delete a service and its tasks. Destructive: requires confirm=true.",
 	}, auditedCluster(h, "service_remove",
@@ -319,7 +322,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_logs
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_logs",
 		Description: "Recent log lines of a service (all tasks aggregated, one snapshot — not a stream).",
 	}, readCluster(h, "service_logs",
@@ -351,7 +354,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_operation
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_operation",
 		Description: "Poll an async lifecycle operation (deploy/update/scale/restart/remove) until it reaches done|failed|partial|canceled.",
 	}, readCluster(h, "service_operation",
@@ -369,7 +372,7 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_diff
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_diff",
 		Description: "配置漂移检查：对比线上 spec 与配置库存量快照，逐字段输出差异。绕过控制台的 docker service update（应急修复）会造成漂移，下次控制台全量更新会丢失这些改动——先 diff 发现、再 adopt 收编。",
 	}, readCluster(h, "service_diff",
@@ -398,9 +401,9 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 		}))
 
 	// service_adopt
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_adopt",
-		Description: "配置收编：把线上 spec 反解后回灌配置库（覆盖存量快照），使 service_diff 清零。用于收编绕过控制台的应急变更（如 docker service update --host-add）。不触发服务滚动更新。",
+		Description: "配置收编：把线上 spec 反解后回灌配置库（覆盖存量快照），使 service_diff 清零。用于收编绕过控制台的应急变更（如 docker service update --host-add）。不触发服务滚动更新。只替换 service 块，快照里原有的 monitoring 块保留。",
 	}, auditedCluster(h, "service_adopt",
 		func(in clusterServiceNameIn) string { return in.Cluster },
 		func(in clusterServiceNameIn) map[string]string {
@@ -418,21 +421,23 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 			if d.Config == "" {
 				return serviceAdoptOut{}, fmt.Errorf("worker could not reverse-translate the live spec of %q; nothing to adopt", in.Service)
 			}
-			prev := ""
-			if sc, _ := h.deps.Clusters.ServiceConfig(in.Cluster, in.Service); sc != nil {
-				prev = sc.UpdatedAt.Format(time.RFC3339)
-			}
-			if err := h.deps.Clusters.SaveServiceConfig(in.Cluster, in.Service, d.Config); err != nil {
+			// 只替换 service 块：monitoring 只存在于配置库，沿用原快照里的
+			prev, err := h.deps.Clusters.AdoptServiceConfig(in.Cluster, in.Service, d.Config)
+			if err != nil {
 				return serviceAdoptOut{}, err
 			}
+			previous := ""
+			if !prev.IsZero() {
+				previous = prev.Format(time.RFC3339)
+			}
 			return serviceAdoptOut{
-				Cluster: in.Cluster, Service: in.Service, Adopted: true, Previous: prev,
+				Cluster: in.Cluster, Service: in.Service, Adopted: true, Previous: previous,
 				Hint: "stored config now matches the live spec; service_diff returns clean. Next console update starts from the adopted config.",
 			}, nil
 		}))
 
 	// service_audit
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "service_audit",
 		Description: "Recent operation audit of the cluster's worker (deploy/update/scale/restart/remove/exec), newest first.",
 	}, readCluster(h, "service_audit",
@@ -446,12 +451,35 @@ func (h *Handler) registerServiceTools(s *mcp.Server) {
 			if limit <= 0 {
 				limit = 20
 			}
-			raw, err := cli.Audit(ctx, "", limit)
+			entries, err := cli.AuditEntries(ctx, "", limit)
 			if err != nil {
 				return serviceAuditOut{}, err
 			}
-			return serviceAuditOut{Items: truncJSON(raw)}, nil
+			return serviceAuditOut{Items: capAuditEntries(entries)}, nil
 		}))
+}
+
+// capAuditEntries 结果体积防线：总量超限时从最旧的一头丢弃整条记录，保留的
+// 每条都完整——按字节硬截会把 JSON 切坏，整个工具调用随之失败。记录按最新在先
+// 返回，所以丢尾巴就是丢最旧的。
+func capAuditEntries(entries []workerproxy.AuditEntry) []workerproxy.AuditEntry {
+	const envelope = len(`{"items":[]}`) // 外层信封；[] 计入数组自身的方括号
+	budget := maxResultBytes - envelope
+	sizes := make([]int, len(entries))
+	for i := range entries {
+		b, err := json.Marshal(entries[i])
+		if err != nil {
+			sizes[i] = budget + 1 // 编不出来的记录直接算超限
+			continue
+		}
+		sizes[i] = len(b)
+	}
+	total, n := 0, 0
+	for n < len(entries) && total+sizes[n] <= budget {
+		total += sizes[n] + 1 // 记录体 + 与前一条的逗号
+		n++
+	}
+	return entries[:n]
 }
 
 // workerClient 按集群名取 Worker 客户端（service/diag 工具共用第一步）。
@@ -526,14 +554,6 @@ func nodeMapSet(m *yaml.Node, key, val string) {
 	m.Content = append(m.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: val})
-}
-
-// truncJSON JSON 体积防线：超限时截断并打标。
-func truncJSON(raw json.RawMessage) json.RawMessage {
-	if len(raw) <= maxResultBytes {
-		return raw
-	}
-	return json.RawMessage(fmt.Sprintf("%s…[truncated at %d bytes]", string(raw[:maxResultBytes]), maxResultBytes))
 }
 
 // formatTime 时间统一 RFC3339（空值空串）。

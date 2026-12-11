@@ -59,9 +59,11 @@ type clusterAddIn struct {
 	WorkerURL string `json:"worker_url" description:"Worker gRPC endpoint, e.g. 10.0.1.5:9080"`
 	// WorkerHTTPURL Worker HTTP 端点（默认 :8080），/mcp 与 /healthz 同端口。
 	WorkerHTTPURL string `json:"worker_http_url,omitempty" description:"Worker HTTP endpoint, e.g. http://10.0.1.5:8080 — a separate port from gRPC; serves /mcp and /healthz. MCP endpoint defaults to {worker_http_url}/mcp"`
-	Token         string `json:"token,omitempty" description:"Worker bearer token if auth enabled on the worker"`
-	Project       string `json:"project,omitempty" description:"Project name or id to attach the cluster to"`
-	Desc          string `json:"desc,omitempty" description:"Human-readable description"`
+	// RelayAddr 集群镜像中继端点（host:port，无 scheme）。
+	RelayAddr string `json:"relay_addr,omitempty" description:"Image registry relay endpoint host:port (no scheme), must equal each node's daemon.json insecure-registries entry. Empty = fall back to worker_http_url host:port. Used to build image references for distribute/update"`
+	Token     string `json:"token,omitempty" description:"Worker bearer token if auth enabled on the worker"`
+	Project   string `json:"project,omitempty" description:"Project name or id to attach the cluster to"`
+	Desc      string `json:"desc,omitempty" description:"Human-readable description"`
 }
 
 type clusterUpdateIn struct {
@@ -70,9 +72,12 @@ type clusterUpdateIn struct {
 	WorkerURL string `json:"worker_url,omitempty" description:"New Worker gRPC endpoint (empty = keep)"`
 	// WorkerHTTPURL Worker HTTP 端点（默认 :8080）；变化时自动推导的 mcp_url 跟随更新。
 	WorkerHTTPURL string `json:"worker_http_url,omitempty" description:"New Worker HTTP endpoint, e.g. http://10.0.1.5:8080 (empty = keep)"`
-	Token         string `json:"token,omitempty" description:"New bearer token (empty = keep existing)"`
-	Project       string `json:"project,omitempty" description:"New project name/id (empty string clears membership; use - to keep)"`
-	Desc          string `json:"desc,omitempty" description:"New description (empty = keep)"`
+	// RelayAddr 集群镜像中继端点（host:port，无 scheme）；经网闸接入的集群
+	// 中继点（集群内网地址）与 HTTP 地址（网闸映射）不同，必须显式配置。
+	RelayAddr string `json:"relay_addr,omitempty" description:"New image registry relay endpoint host:port (no scheme), must equal each node's daemon.json insecure-registries entry (empty = keep; e.g. 10.50.139.133:6000 for gate-way clusters whose relay differs from worker_http_url)"`
+	Token     string `json:"token,omitempty" description:"New bearer token (empty = keep existing)"`
+	Project   string `json:"project,omitempty" description:"New project name/id (empty string clears membership; use - to keep)"`
+	Desc      string `json:"desc,omitempty" description:"New description (empty = keep)"`
 	// MCPAccess 该集群经管理端 MCP 暴露的能力档：off|read|write|exec。
 	// 空 = 保持现状。exec 需显式设为 exec 才允许 service_exec/node_exec。
 	MCPAccess string `json:"mcp_access,omitempty" description:"MCP capability tier for this cluster: off|read|write|exec (empty = keep). Set exec to allow service_exec/node_exec on it."`
@@ -96,7 +101,7 @@ type clusterEventsOut struct {
 
 func (h *Handler) registerClusterTools(s *mcp.Server) {
 	// cluster_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "cluster_list",
 		Description: "List managed clusters with online/offline status and each cluster's MCP access tier (off|read|write|exec). Every cluster-scoped tool needs a cluster name from here. A cluster whose tier is \"off\" exposes no cluster capability to MCP.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in clusterListIn) (*mcp.CallToolResult, clusterListOut, error) {
@@ -132,7 +137,7 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 	})
 
 	// cluster_get
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "cluster_get",
 		Description: "Get one cluster with live health probe result (may be slow: probes the worker) and its MCP access tier.",
 	}, readCluster(h, "cluster_get",
@@ -154,7 +159,7 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 		}))
 
 	// cluster_add（纳管）
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "cluster_add",
 		Description: "Onboard a cluster: probes the Worker gRPC endpoint (must be reachable and a swarm manager) and, when worker_http_url is given, its HTTP /healthz (the /mcp port) before saving. The probe error is returned verbatim on failure.",
 	}, audited(h, "cluster_add",
@@ -181,6 +186,7 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 				Name:          in.Name,
 				WorkerURL:     in.WorkerURL,
 				WorkerHTTPURL: in.WorkerHTTPURL,
+				RelayAddr:     in.RelayAddr,
 				Token:         in.Token,
 				ProjectID:     projectID,
 				Desc:          in.Desc,
@@ -193,12 +199,12 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 		}))
 
 	// cluster_update
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "cluster_update",
 		Description: "Update cluster endpoint/description/MCP access tier. Empty fields keep existing values (token included). Pass project=\"\" to detach from its project. mcp_access sets the cluster's MCP capability tier (off|read|write|exec) — exec must be set explicitly to allow service_exec/node_exec on it.",
 	}, audited(h, "cluster_update",
 		func(in clusterUpdateIn) map[string]string {
-			return map[string]string{"name": in.Name, "worker_url": in.WorkerURL, "worker_http_url": in.WorkerHTTPURL, "mcp_access": in.MCPAccess}
+			return map[string]string{"name": in.Name, "worker_url": in.WorkerURL, "worker_http_url": in.WorkerHTTPURL, "relay_addr": in.RelayAddr, "mcp_access": in.MCPAccess}
 		},
 		func(ctx context.Context, in clusterUpdateIn) (clusterOut, error) {
 			if in.WorkerURL != "" {
@@ -230,6 +236,7 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 				Name:          in.Name,
 				WorkerURL:     in.WorkerURL,
 				WorkerHTTPURL: in.WorkerHTTPURL,
+				RelayAddr:     in.RelayAddr,
 				Token:         in.Token,
 				ProjectID:     projectID,
 				Desc:          in.Desc,
@@ -243,7 +250,7 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 		}))
 
 	// cluster_remove
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "cluster_remove",
 		Description: "Remove a cluster from management: stops its event subscription, cleans its alert rules, disconnects its MCP link. The cluster itself is untouched. Destructive: requires confirm=true.",
 	}, audited(h, "cluster_remove",
@@ -273,7 +280,7 @@ func (h *Handler) registerClusterTools(s *mcp.Server) {
 		}))
 
 	// cluster_events
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "cluster_events",
 		Description: "Query aggregated monitor events ingested from the cluster (server-side store, includes recovery events). For the live worker-side raw queue use it via investigation; this is the alerting-grade view.",
 	}, readCluster(h, "cluster_events",

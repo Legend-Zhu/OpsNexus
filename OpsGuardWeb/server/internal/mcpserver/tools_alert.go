@@ -70,7 +70,7 @@ func toAlertOut(a *store.Alert) alertOut {
 
 func (h *Handler) registerAlertTools(s *mcp.Server) {
 	// alert_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alert_list",
 		Description: "List alerts (default: active). The entry point of troubleshooting: pick one, then service_logs / node_stats / probe_* for evidence, investigation_start for AI deep-dive.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in alertListIn) (*mcp.CallToolResult, alertListOut, error) {
@@ -111,7 +111,7 @@ func (h *Handler) registerAlertTools(s *mcp.Server) {
 	})
 
 	// alert_get
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alert_get",
 		Description: "Get one alert with its recent event timeline and past investigation sessions.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in alertIDIn) (*mcp.CallToolResult, alertGetOut, error) {
@@ -143,7 +143,7 @@ func (h *Handler) registerAlertTools(s *mcp.Server) {
 	})
 
 	// alert_ack
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alert_ack",
 		Description: "Acknowledge an alert (active → acked; you take ownership). Audit actor is the MCP token name.",
 	}, audited(h, "alert_ack",
@@ -161,7 +161,7 @@ func (h *Handler) registerAlertTools(s *mcp.Server) {
 		}))
 
 	// alert_recover
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alert_recover",
 		Description: "Manually close an alert (active/acked → recovered). Use when the underlying issue is fixed or the alert is stale.",
 	}, audited(h, "alert_recover",

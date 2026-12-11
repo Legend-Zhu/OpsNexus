@@ -48,7 +48,7 @@ func toProjectOut(p *store.Project) projectOut {
 
 func (h *Handler) registerProjectTools(s *mcp.Server) {
 	// project_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "project_list",
 		Description: "List projects (top-level grouping above clusters), with member cluster counts.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, projectListOut, error) {
@@ -64,7 +64,7 @@ func (h *Handler) registerProjectTools(s *mcp.Server) {
 	})
 
 	// project_get
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "project_get",
 		Description: "Get one project by id.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in projectIDIn) (*mcp.CallToolResult, projectOut, error) {
@@ -76,7 +76,7 @@ func (h *Handler) registerProjectTools(s *mcp.Server) {
 	})
 
 	// project_create
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "project_create",
 		Description: "Create a project (unique name). Projects group clusters.",
 	}, audited(h, "project_create",
@@ -90,7 +90,7 @@ func (h *Handler) registerProjectTools(s *mcp.Server) {
 		}))
 
 	// project_update
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "project_update",
 		Description: "Update a project's name/description.",
 	}, audited(h, "project_update",
@@ -106,7 +106,7 @@ func (h *Handler) registerProjectTools(s *mcp.Server) {
 		}))
 
 	// project_delete
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "project_delete",
 		Description: "Delete a project. Member clusters are unlinked (kept, not deleted). Destructive-ish: requires confirm=true.",
 	}, audited(h, "project_delete",

@@ -51,7 +51,7 @@ func (h *Handler) requireAlertRules() error {
 
 func (h *Handler) registerAlertRuleTools(s *mcp.Server) {
 	// alertrule_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alertrule_list",
 		Description: "List alert monitoring rules (per cluster/service: port/http/log/resource checks).",
 	}, readCluster(h, "alertrule_list",
@@ -71,7 +71,7 @@ func (h *Handler) registerAlertRuleTools(s *mcp.Server) {
 		}))
 
 	// alertrule_get
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alertrule_get",
 		Description: "Get one rule (edit it and alertrule_save).",
 	}, readCluster(h, "alertrule_get",
@@ -84,11 +84,14 @@ func (h *Handler) registerAlertRuleTools(s *mcp.Server) {
 			if err != nil {
 				return store.AlertRule{}, err
 			}
+			if r == nil {
+				return store.AlertRule{}, fmt.Errorf("no alert rule for %s/%s (alertrule_list shows the existing rules)", in.Cluster, in.Service)
+			}
 			return *r, nil
 		}))
 
 	// alertrule_save
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alertrule_save",
 		Description: "Create or update an alert monitoring rule; by default applies it to the cluster right after save (worker-side periodic probes).",
 	}, auditedCluster(h, "alertrule_save",
@@ -117,7 +120,7 @@ func (h *Handler) registerAlertRuleTools(s *mcp.Server) {
 		}))
 
 	// alertrule_apply
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alertrule_apply",
 		Description: "Push a saved rule to its cluster worker (merge into the service's monitoring config). Use after a failed apply or to re-sync.",
 	}, auditedCluster(h, "alertrule_apply",
@@ -133,6 +136,9 @@ func (h *Handler) registerAlertRuleTools(s *mcp.Server) {
 			if err != nil {
 				return store.AlertRule{}, err
 			}
+			if r == nil {
+				return store.AlertRule{}, fmt.Errorf("no alert rule for %s/%s to apply (alertrule_list shows the existing rules)", in.Cluster, in.Service)
+			}
 			if err := h.deps.AlertRules.Apply(ctx, r); err != nil {
 				return store.AlertRule{}, err
 			}
@@ -140,7 +146,7 @@ func (h *Handler) registerAlertRuleTools(s *mcp.Server) {
 		}))
 
 	// alertrule_delete
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "alertrule_delete",
 		Description: "Delete a rule and stop its monitors on the worker (cascades; orphan cleanup is automatic). Destructive: requires confirm=true.",
 	}, auditedCluster(h, "alertrule_delete",

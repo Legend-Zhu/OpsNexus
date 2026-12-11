@@ -114,7 +114,7 @@ type nodeProcessesOut struct {
 
 func (h *Handler) registerDiagTools(s *mcp.Server) {
 	// node_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "node_list",
 		Description: "List swarm nodes of a cluster: role, state, reachability, CPU/mem totals.",
 	}, readCluster(h, "node_list",
@@ -135,7 +135,7 @@ func (h *Handler) registerDiagTools(s *mcp.Server) {
 		}))
 
 	// node_stats
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "node_stats",
 		Description: "Per-container CPU/mem usage from the worker manager's view (same data as the platform cluster metrics page). Key evidence for OOM / CPU throttling; node breakdown via node_list.",
 	}, readCluster(h, "node_stats",
@@ -156,7 +156,7 @@ func (h *Handler) registerDiagTools(s *mcp.Server) {
 		}))
 
 	// probe_port
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "probe_port",
 		Description: "One-shot TCP dial from inside the cluster network. Locates where connectivity breaks: service-internal → cross-node → ingress.",
 	}, readCluster(h, "probe_port",
@@ -185,7 +185,7 @@ func (h *Handler) registerDiagTools(s *mcp.Server) {
 		}))
 
 	// probe_http
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "probe_http",
 		Description: "One-shot HTTP request from inside the cluster network (status/latency/expected-status matching). Use for 5xx / timeout reproduction.",
 	}, readCluster(h, "probe_http",
@@ -221,7 +221,7 @@ func (h *Handler) registerDiagTools(s *mcp.Server) {
 		}))
 
 	// probe_flow
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "probe_flow",
 		Description: "Multi-step HTTP transaction probe from inside the cluster (login → call → verify, with variable extraction between steps). Each step fails fast; the failing step name and error are returned.",
 	}, readCluster(h, "probe_flow",
@@ -269,7 +269,7 @@ func (h *Handler) registerDiagTools(s *mcp.Server) {
 		}))
 
 	// node_processes
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "node_processes",
 		Description: "List host processes of a node (pid/name/cpu/mem), for finding port listeners or resource hogs outside containers.",
 	}, readCluster(h, "node_processes",

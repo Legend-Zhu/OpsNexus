@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -239,6 +240,40 @@ func truncateRunes(rs []rune, n int) string {
 		}
 	}
 	return string(rs[:i])
+}
+
+// --- 工具注册：统一入口 + panic 隔离 ---
+
+// addTool 是本包注册工具的唯一入口：在 mcp.AddTool 之外给 handler 套一层
+// panic 隔离。工具 handler 跑在自己的协程上，gin 的 Recovery 中间件罩不到——
+// 一个工具里的空指针就会让整个管理端进程退出（1.2.54/1.2.55 的 alertrule_get
+// 对不存在的规则即如此，容器靠重启策略才起来）。隔离后工具 bug 只表现为该
+// 工具报错，其余能力不受影响。
+func addTool[In, Out any](h *Handler, s *mcp.Server, tool *mcp.Tool, handler mcp.ToolHandlerFor[In, Out]) {
+	mcp.AddTool(s, tool, guardTool(h, tool.Name, handler))
+}
+
+// guardTool 把 handler 里的 panic 转成错误返回，堆栈进日志。
+func guardTool[In, Out any](h *Handler, name string, handler mcp.ToolHandlerFor[In, Out]) mcp.ToolHandlerFor[In, Out] {
+	var zero Out
+	return func(ctx context.Context, req *mcp.CallToolRequest, in In) (out *mcp.CallToolResult, res Out, err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				h.logger().Error("mcp tool panicked", "tool", name, "panic", p, "stack", string(debug.Stack()))
+				out, res, err = nil, zero, fmt.Errorf(
+					"tool %s hit an internal error (panic: %v); the call was discarded, other tools are unaffected", name, p)
+			}
+		}()
+		return handler(ctx, req, in)
+	}
+}
+
+// logger 返回 handler 的日志器；测试里直接构造的 Handler 可能没有设置。
+func (h *Handler) logger() *slog.Logger {
+	if h.log != nil {
+		return h.log
+	}
+	return slog.Default()
 }
 
 // --- audited 通用包装：write scope 守卫 + 审计，消除每个写工具的样板 ---

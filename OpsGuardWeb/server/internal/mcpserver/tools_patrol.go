@@ -137,7 +137,7 @@ func (h *Handler) requirePatrol() error {
 
 func (h *Handler) registerPatrolTools(s *mcp.Server) {
 	// patrol_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "patrol_list",
 		Description: "List inspection tasks (name/cron/enabled). Use patrol_create to add one.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, patrolListOut, error) {
@@ -156,7 +156,7 @@ func (h *Handler) registerPatrolTools(s *mcp.Server) {
 	})
 
 	// patrol_get
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "patrol_get",
 		Description: "Get one patrol task with its full flow YAML (edit that and call patrol_update).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in patrolIDIn) (*mcp.CallToolResult, patrolOut, error) {
@@ -173,7 +173,7 @@ func (h *Handler) registerPatrolTools(s *mcp.Server) {
 	})
 
 	// patrol_create
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "patrol_create",
 		Description: "Create an inspection task from a flow YAML (" + patrolYAMLSkeleton + "). Validation errors quote the offending field.",
 	}, audited(h, "patrol_create",
@@ -194,7 +194,7 @@ func (h *Handler) registerPatrolTools(s *mcp.Server) {
 		}))
 
 	// patrol_update
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "patrol_update",
 		Description: "Update a patrol task's fields (empty = keep; enabled is a tri-state omit/true/false).",
 	}, audited(h, "patrol_update",
@@ -234,7 +234,7 @@ func (h *Handler) registerPatrolTools(s *mcp.Server) {
 		}))
 
 	// patrol_delete
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "patrol_delete",
 		Description: "Delete a patrol task (stops its schedule; history kept). Destructive: requires confirm=true.",
 	}, audited(h, "patrol_delete",
@@ -258,7 +258,7 @@ func (h *Handler) registerPatrolTools(s *mcp.Server) {
 		}))
 
 	// patrol_run
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "patrol_run",
 		Description: "Trigger a patrol run now (checks execute synchronously; the AI report is generated afterwards). Returns anomalies immediately.",
 	}, audited(h, "patrol_run",
@@ -275,7 +275,7 @@ func (h *Handler) registerPatrolTools(s *mcp.Server) {
 		}))
 
 	// patrol_runs
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "patrol_runs",
 		Description: "Recent runs of a patrol task (status/anomaly counts, newest first).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in patrolRunsIn) (*mcp.CallToolResult, patrolRunsOut, error) {
@@ -301,7 +301,7 @@ func (h *Handler) registerPatrolTools(s *mcp.Server) {
 	})
 
 	// patrol_report
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "patrol_report",
 		Description: "Fetch the AI report of a run (run patrol_report right after patrol_run; it may still be generating — retry shortly).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in patrolReportIn) (*mcp.CallToolResult, patrolReportOut, error) {

@@ -263,8 +263,8 @@ mcp:
 |---|---|---|
 | `cluster_list` | `project?` | 名称/状态(online/offline)/项目/描述/LastSeen；提示下一步常用 cluster 名 |
 | `cluster_get` | `name` | 详情 + 健康探测结果 + 纳管清单(inventory)摘要 |
-| **`cluster_add`** | `name, worker_url, worker_http_url?, token?, project?, desc?` | **纳管**：复用 `cluster.Service.Add`——先 gRPC `Self` 探活（5s 超时，必须 swarm manager），给了 `worker_http_url` 再探 HTTP `/healthz`（MCP 同端口，默认 8080）；全部通过才落库，失败把探活错误原文返回给助手。MCP 地址推导优先级：显式 `mcp_url` > `{worker_http_url}/mcp` > 旧兜底 `{worker_url}/mcp` |
-| **`cluster_update`** | `name, worker_url?, worker_http_url?, token?, project?, desc?` | token 传空沿用旧值（脱敏惯例）；HTTP 端点变化时自动推导的 `mcp_url` 跟随更新（显式覆盖过的保持不动） |
+| **`cluster_add`** | `name, worker_url, worker_http_url?, relay_addr?, token?, project?, desc?` | **纳管**：复用 `cluster.Service.Add`——先 gRPC `Self` 探活（5s 超时，必须 swarm manager），给了 `worker_http_url` 再探 HTTP `/healthz`（MCP 同端口，默认 8080）；全部通过才落库，失败把探活错误原文返回给助手。MCP 地址推导优先级：显式 `mcp_url` > `{worker_http_url}/mcp` > 旧兜底 `{worker_url}/mcp`。`relay_addr`（1.2.51 起）= 集群镜像中继端点 host:port，空 = 回退 `{worker_http_url}` host:port；网闸/端口映射集群（中继点 ≠ HTTP 地址）必须显式给 |
+| **`cluster_update`** | `name, worker_url?, worker_http_url?, relay_addr?, token?, project?, desc?, mcp_access?` | token 传空沿用旧值（脱敏惯例）；HTTP 端点变化时自动推导的 `mcp_url` 跟随更新（显式覆盖过的保持不动）；`relay_addr` 传空沿用旧值 |
 | **`cluster_remove`** `confirm` | `name` | 级联语义同 REST：停事件订阅、清告警规则、断集群 MCP；confirm 错误文案提示"将停止该集群全部监控与告警" |
 | `cluster_events` | `name, service?, type?, limit?`(≤100, 默认 20) | 读 server 侧 ingest 落库的聚合事件（含恢复事件），非 Worker 原始队列 |
 
@@ -277,13 +277,13 @@ mcp:
 | `service_list` | `cluster, label?` | 名称/镜像/副本(running/desired)/端口/分类(category) |
 | `service_get` | `cluster, service` | 详情 + tasks + **当前 config**（来自 svccfg 快照；助手据此修改后交给 service_update） |
 | **`service_deploy`** | `cluster, config, category?` | config 为 Worker 配置 YAML/JSON 全文（与 Worker `deploy_service` 同一格式）；可选 `category` 注入 `service.labels.category`（页面「分类」列，service/middleware/infra 或自定义，business 归一为 service），省略保留 config 既有值；返回异步 operation id |
-| **`service_update`** | `cluster, service, config, category?` | 滚动更新；category 语义同 deploy（传值设置/改分类，省略保留 config 既有分类；改分类前先 `service_get` 读现值） |
+| **`service_update`** | `cluster, service, config, category?` | 滚动更新；category 语义同 deploy（传值设置/改分类，省略保留 config 既有分类；改分类前先 `service_get` 读现值）。config 不带 monitoring 块（或为空）= 不改动该服务已注册的监控，配置快照保留原有监控块；要改监控就带上该块（显式 `enabled: false` = 停用） |
 | **`service_scale`** `confirm→0` | `cluster, service, replicas` | replicas=0 必须 confirm（停服务），镜像 Worker 语义 |
 | **`service_restart`** | `cluster, service` | 强制重建 tasks |
 | **`service_remove`** `confirm` | `cluster, service` | |
 | `service_logs` | `cluster, service, tail?`(默认 200，上限 1000), `since?` | 最近日志（一次性快照，非 SSE 流） |
 | `service_operation` | `cluster, op_id` | 轮询 deploy/update/scale/remove 的收敛状态（status/replicas/error） |
-| `service_audit` | `cluster, limit?` | 该集群 Worker 侧操作审计（workerproxy.Audit） |
+| `service_audit` | `cluster, limit?` | 该集群 Worker 侧操作审计（`workerproxy.AuditEntries` 解码为对象数组；输出结构体不能放 `json.RawMessage`——go-sdk 会把它生成为整数数组 schema，真实记录过不了输出校验） |
 
 部署闭环引导：`service_deploy` 返回体固定附一句 hint——"operation pending; poll service_operation until status=done|failed"。构建镜像后部署的联动见 §6.3。
 

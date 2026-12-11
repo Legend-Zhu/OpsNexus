@@ -93,8 +93,8 @@
           <div class="form-tip">Worker 的 gRPC 管理端口（默认 9080，可按部署自定义）：服务编排、监控与健康探测走此端口</div>
         </el-form-item>
         <el-form-item label="HTTP 地址" prop="worker_http_url">
-          <el-input v-model="form.worker_http_url" placeholder="http://&lt;管理节点IP&gt;:8080" />
-          <div class="form-tip">Worker 的 HTTP 端口（默认 8080，可自定义，与 gRPC 是两个独立端口）：MCP 端点自动取 {HTTP 地址}/mcp，接入时校验 /healthz</div>
+          <el-input v-model="form.worker_http_url" :placeholder="editing ? '留空保持现状（Worker HTTP 端口，默认 :8080）' : 'http://&lt;管理节点IP&gt;:8080'" />
+          <div class="form-tip">Worker 的 HTTP 端口（默认 8080，可自定义，与 gRPC 是两个独立端口）：MCP 端点自动取 {HTTP 地址}/mcp，接入时校验 /healthz<span v-if="editing">；编辑留空 = 保持现有值，不会按 gRPC 地址推导覆盖</span></div>
         </el-form-item>
         <el-form-item label="镜像中继">
           <el-input v-model="form.relay_addr" placeholder="&lt;中继节点IP&gt;:6060（可选）" />
@@ -276,7 +276,7 @@ const form = reactive<AddClusterPayload>({
   desc: '',
 })
 
-const rules: FormRules = {
+const baseRules: FormRules = {
   name: [
     { required: true, message: '请输入集群名称', trigger: 'blur' },
     {
@@ -286,8 +286,15 @@ const rules: FormRules = {
     },
   ],
   worker_url: [{ required: true, message: '请输入 Worker gRPC 地址', trigger: 'blur' }],
-  worker_http_url: [{ required: true, message: '请输入 Worker HTTP 地址', trigger: 'blur' }],
 }
+// HTTP 地址仅新接入必填；编辑旧记录（该字段为空）允许留空——后端空值语义是
+// 「保持现状」，必填会逼着用户填一个可能错的值（推导默认 :8080 曾污染全量集群）。
+const rules = computed<FormRules>(() => ({
+  ...baseRules,
+  worker_http_url: editing.value
+    ? []
+    : [{ required: true, message: '请输入 Worker HTTP 地址', trigger: 'blur' }],
+}))
 
 /** 从 gRPC 地址推导 HTTP 地址默认值：同主机 + 8080 端口（Worker 默认端口约定） */
 function deriveHTTP(url: string) {
@@ -385,14 +392,16 @@ function openDialog() {
 function openEdit(row: ClusterSummary) {
   editing.value = true
   editingHasToken.value = !!row.has_token
-  // 旧记录无 worker_http_url：按默认端口约定（同主机 :8080）预填，可改
-  const httpURL = row.worker_http_url ?? deriveHTTP(row.worker_url)
-  lastAutoHttp.value = httpURL
+  // 存量值原样回填；旧记录 worker_http_url 为空则留空（后端空值 = 保持现状）。
+  // 不按 gRPC 地址推导 :8080 预填：编辑态的“看似有值”会在下次保存（哪怕只改
+  // 描述/能力档）时被持久化，污染 relayAddrOf 回退与 MCP 端点推导——2026-11-13
+  // 全量集群 worker_http_url 变 :8080 即此因。推导值只作为输入框 placeholder 提示。
+  lastAutoHttp.value = ''
   Object.assign(form, {
     name: row.name,
     project_id: row.project_id ?? '',
     worker_url: row.worker_url,
-    worker_http_url: httpURL,
+    worker_http_url: row.worker_http_url ?? '',
     relay_addr: row.relay_addr ?? '',
     token: '',
     desc: row.desc ?? '',
@@ -401,7 +410,13 @@ function openEdit(row: ClusterSummary) {
 }
 
 async function submitCluster() {
-  await formRef.value?.validate()
+  try {
+    await formRef.value?.validate()
+  } catch {
+    // 校验失败：字段红字已在表单内标出。原写法把 validate 放在 try 之外，
+    // 拒绝会成为未处理的 Promise rejection——表单看似“点了保存没反应”。
+    return
+  }
   adding.value = true
   try {
     if (editing.value) {

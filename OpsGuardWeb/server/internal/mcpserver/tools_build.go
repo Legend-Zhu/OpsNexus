@@ -88,7 +88,7 @@ func (h *Handler) requireRegistry() (*registry.Service, error) {
 
 func (h *Handler) registerBuildTools(s *mcp.Server) {
 	// image_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "image_list",
 		Description: "List image repos and tags in the embedded registry. Cluster deploys pull images as registry.opsguard/<name>:<tag>.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in imageListIn) (*mcp.CallToolResult, imageListOut, error) {
@@ -113,7 +113,7 @@ func (h *Handler) registerBuildTools(s *mcp.Server) {
 	})
 
 	// image_delete
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "image_delete",
 		Description: "Delete one tag of an image repo (manifests swept by GC). Destructive: requires confirm=true.",
 	}, audited(h, "image_delete",
@@ -130,12 +130,12 @@ func (h *Handler) registerBuildTools(s *mcp.Server) {
 			if !reg.Store().DeleteTag(in.Name, in.Tag) {
 				return buildOut{}, fmt.Errorf("tag not found: %s:%s", in.Name, in.Tag)
 			}
-			reg.Store().SweepBlobs()
+			reg.Store().SweepBlobsQuiet(registry.GCGrace)
 			return buildOut{Status: "deleted", Image: in.Name + ":" + in.Tag}, nil
 		}))
 
 	// build_upload_begin
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "build_upload_begin",
 		Description: "Step 1 of building an image: register the zip package (name + exact size) and get a one-time upload ticket. Then run the returned curl command to upload the file directly (the zip never travels through MCP). Finally call build_submit with the upload_id.",
 	}, audited(h, "build_upload_begin",
@@ -163,7 +163,7 @@ func (h *Handler) registerBuildTools(s *mcp.Server) {
 		}))
 
 	// build_submit
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "build_submit",
 		Description: "Step 3 of building an image: submit the uploaded zip (from build_upload_begin + curl direct upload) to docker build & push. Returns a build id; poll build_get until SUCCESS/FAILED.",
 	}, audited(h, "build_submit",
@@ -192,7 +192,7 @@ func (h *Handler) registerBuildTools(s *mcp.Server) {
 		}))
 
 	// build_get
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "build_get",
 		Description: "Poll a build: status PENDING→EXTRACTING→BUILDING→PUSHING→CLEANING→SUCCESS|FAILED, progress, and recent build logs (on FAILED read the logs to explain why).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in buildGetIn) (*mcp.CallToolResult, buildGetOut, error) {
@@ -228,7 +228,7 @@ func (h *Handler) registerBuildTools(s *mcp.Server) {
 	})
 
 	// build_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "build_list",
 		Description: "List recent image builds (newest first, without logs).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in buildListIn) (*mcp.CallToolResult, buildListOut, error) {

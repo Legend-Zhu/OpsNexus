@@ -4,7 +4,6 @@
 package mcpserver
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -365,8 +364,5 @@ func TestStatusOfTimeFields(t *testing.T) {
 	}
 	if formatTimePtr(nil) != "" || formatTimePtr(&now) == "" {
 		t.Fatal("formatTimePtr broken")
-	}
-	if !bytes.Contains([]byte(truncJSON(make([]byte, maxResultBytes+10))), []byte("truncated")) {
-		t.Fatal("truncJSON should mark truncation")
 	}
 }

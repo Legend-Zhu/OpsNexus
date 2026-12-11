@@ -75,7 +75,7 @@ type investigationListOut struct {
 
 func (h *Handler) registerInvestigationTools(s *mcp.Server) {
 	// investigation_list
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "investigation_list",
 		Description: "List troubleshooting sessions (web-console and MCP-delegated), newest first.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in investigationListIn) (*mcp.CallToolResult, investigationListOut, error) {
@@ -101,7 +101,7 @@ func (h *Handler) registerInvestigationTools(s *mcp.Server) {
 	})
 
 	// investigation_start
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "investigation_start",
 		Description: "Delegate a deep-dive to the embedded AiNexus agent (it has live cluster evidence and domain skills, but no code context — bring your hypothesis in question). Runs in background (minutes): returns an id immediately; poll investigation_get. alert_id mode auto-gathers alert evidence; question mode is for code-side hypotheses.",
 	}, audited(h, "investigation_start",
@@ -113,7 +113,7 @@ func (h *Handler) registerInvestigationTools(s *mcp.Server) {
 		}))
 
 	// investigation_get
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "investigation_get",
 		Description: "Poll a delegated investigation: status running|done|error, the AI conclusion (done), and the tail of its tool-call evidence trail (cite it back into your code analysis).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in investigationGetIn) (*mcp.CallToolResult, investigationOut, error) {
@@ -125,7 +125,7 @@ func (h *Handler) registerInvestigationTools(s *mcp.Server) {
 	})
 
 	// investigation_continue
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "investigation_continue",
 		Description: "Continue a finished investigation with a follow-up (new code evidence, a fix to verify, another question). Re-runs the AI agent with the full prior conversation in background; poll investigation_get again.",
 	}, audited(h, "investigation_continue",

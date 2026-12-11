@@ -55,7 +55,7 @@ func (h *Handler) requireNotify() error {
 
 func (h *Handler) registerNotifyTools(s *mcp.Server) {
 	// notify_channels
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "notify_channels",
 		Description: "List notification channels (feishu/webhook/sms) with type-specific config.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, notifyChannelsOut, error) {
@@ -73,7 +73,7 @@ func (h *Handler) registerNotifyTools(s *mcp.Server) {
 	})
 
 	// notify_channel_save
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "notify_channel_save",
 		Description: "Create (id empty) or update a notification channel. feishu config: {webhook_url}; webhook config: {url, headers?}. Updating with config omitted keeps the existing config.",
 	}, audited(h, "notify_channel_save",
@@ -123,7 +123,7 @@ func (h *Handler) registerNotifyTools(s *mcp.Server) {
 		}))
 
 	// notify_policies
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "notify_policies",
 		Description: "Alert-level routing policies (which channels get info/warn/critical).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, notifyPoliciesOut, error) {
@@ -141,7 +141,7 @@ func (h *Handler) registerNotifyTools(s *mcp.Server) {
 	})
 
 	// notify_records
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(h, s, &mcp.Tool{
 		Name:        "notify_records",
 		Description: "Recent notification send records (success/failure per channel).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in notifyRecordsIn) (*mcp.CallToolResult, notifyRecordsOut, error) {
