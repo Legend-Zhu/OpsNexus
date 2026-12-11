@@ -377,10 +377,10 @@ new → allocated → pending → assigned → accepted → preparing → ready 
 - `failed` → 取 `Task.Status.Err` + 容器退出码定位。
 
 **滚动更新（三段式，2026-09-09）**：gRPC `Update`（新 config）按序执行——
-① **no-op 保护**：`Translate(ReverseTranslate(live))` 与新 spec 深度相等且未携带监控块 → 直接返回 done，不下发（页面"未改内容保存"零副作用；带监控块永远走更新，告警规则级联停用依赖此语义）；
+① **no-op 保护**：`Translate(ReverseTranslate(live))` 与新 spec 深度相等，且监控块没被提及或没有变化 → 直接返回 done，不下发（页面"未改内容保存"零副作用）。带**变化**的监控块不走 no-op——监控必须应用并落盘，告警规则级联依赖此语义。「提及」的判定是 `config.MonitoringMentioned`：带检查项，或显式写了 `enabled` 键——`enabled: false` 是明确停用；缺块、`monitoring: {}`、空列表都算没提。Update 只处理**提及**的监控块：落盘（`saveMonitoring`），并且只在它与本进程正在运行的那块不同时才重新注册（`registerMonitor`，启动重建 `RestoreMonitors` 注册过的也算"正在运行"）。没提的配置两头都不碰——`Register` 会先取消该服务已有的探测任务，拿空块去调它会把告警规则注册的探测停到下次重启；块没变也不重启——`Register` 取消后重起探测任务，日志检查一重启就从全部历史日志重读（`Tail: "all"`），旧匹配会再报一遍，而编辑预填带上监控块后每次保存都会提交它。**服务块与线上等价时引擎一律不写**，带了监控块也一样（告警规则下发/停用、只改监控块的编辑）：只应用并落盘监控，操作直接 done（块里的 postDeployChecks 照常跑一次）。反解对契约外字段有损，等价的服务配置回写引擎就会丢字段；
 ② **预拉**（仅镜像变化时）：在运行副本节点逐节点预拉新镜像（走镜像中继，`runPullFanout`，单节点上限 30m），任一失败即中止、服务原样不动；
 ③ **切换**：`ServiceUpdate`（带 `version` 乐观并发）→ swarm 按 `UpdateConfig` 滚动（`failureAction=rollback` 失败自动回滚）→ 既有就绪轮询。
-配套：`ReverseTranslate`（spec→config，ApplyDefaults 归一）经 `GetService` 的 `config_yaml` 供管理端编辑预填，保证预填=线上实况；`DistributeImage` RPC 提供独立的全量预拉入口（自动化用）。
+配套：`ReverseTranslate`（spec→config，ApplyDefaults 归一；附件网络被引擎按 ID 落库，经 `GET /networks` 换回名字，列表里没有的——宿主机网络服务带的 host 网络是已知一例——再按 ID 走 `GET /networks/<id>` 兜底）经 `GetService` 的 `config_yaml` 供管理端编辑预填，保证预填的服务块=线上实况；反解结果不承载监控，管理端再并进配置库里生效的 monitoring 块（配置快照优先，没有则取告警规则）；`DistributeImage` RPC 提供独立的全量预拉入口（自动化用）。
 
 **镜像拉取**：`imagePullPolicy=always` 在 create/update 前用 `cli.ImageList`+`cli.ImagePull` 预拉取（带 `RegistryAuth`），避免 task 在节点 `preparing` 阶段因拉取慢被误判超时。私有仓库凭证走 `registryAuth.secretRef`（swarm secret 存 `~/.docker/config.json`）。
 
@@ -693,7 +693,7 @@ commandPolicy:
 5. **autolock**：`docker swarm update --autolock=true` 保护 Raft 密钥，manager 重启需 `swarm unlock`，防密钥落盘泄露。
 6. **API/MCP 鉴权（Bearer Token）**：`auth.enabled` + `auth.tokens`（name→secret，"name@客户端IP" 作审计 actor）；HTTP 中间件（`internal/authz/authz.go`）用常量时间比较校验 `Authorization: Bearer`，包住 `/api/v1/local/*`（可执行宿主机命令）与 `/mcp`，auth 关闭时仍注入客户端 IP 作 actor（保证审计可溯源）；gRPC 侧由拦截器（`internal/authz/grpc.go`，unary + stream）从 metadata 取 `authorization: bearer` 同样校验，与 HTTP **共用同一 token 集**，包住 `:9080` 的 `ManagementService` 全部 RPC；`/.well-known/oauth-protected-resource`（RFC 9728）与 `/healthz` 公开。生产通过 `WORKER_TOKENS` env 集中分发 token。**完整 OAuth 2.1 授权码流（PKCE + AS）**：`/.well-known/oauth-protected-resource` 的 `authorization_servers` 字段现由 OpsGuard IdP 填充（经 `OPSGUARD_IDP_ISSUER` env），MCP 客户端据此发现授权服务器走标准 PKCE 流；静态 bearer token 仍保留兜底，可平滑迁移。对接详见 `docs/IdP-接入指南.md`。
 7. **配置脱敏**：config 中的 `env`/`secrets` 值、`registryAuth` 凭证不得进日志/事件；`slog` 统一脱敏过滤器（`internal/logging`）。
-8. **审计日志**：所有编排写操作（deploy/update/scale/restart/remove）与命令执行（exec_in_container/exec_host_command）记入 `internal/audit`（**SQLite 持久化队列**，`audit.db`），含 actor（HTTP/MCP 为 "token名@客户端IP"，auth 关闭时为客户端 IP，stdio 会话为 "stdio"）、操作、目标、结果；gRPC `ListAudit` 点查、`SubscribeAudit` 双向流回推（管理端 ack seq 后 GC）。审计与业务日志相互独立。审计 actor 在 leader 写转发场景保持一致——非 leader 转发写 RPC 时携带原 bearer token，leader 据此记录原始调用方。
+8. **审计日志**：所有编排写操作（deploy/update/scale/restart/remove）与命令执行（exec_in_container/exec_host_command）记入 `internal/audit`（**SQLite 持久化队列**，`audit.db`），含 actor（HTTP/MCP 为 "token名@客户端IP"，auth 关闭时为客户端 IP，stdio 会话为 "stdio"）、操作、目标、结果；gRPC `ListAudit` 点查、`SubscribeAudit` 双向流回推（管理端 ack seq 后 GC）。审计与业务日志相互独立。审计 actor 在 leader 写转发场景保持一致——非 leader 转发写 RPC 时携带原 bearer token，leader 据此记录原始调用方。`ok` 的口径（worker 1.2.23 起生效，2026-11-29 已全量发布）：命令**真正执行**才算成功——`exec_host_command` 是对多节点的扇出，节点不可达或被节点策略拒绝（`allowHostExec=false`）时该节点没有执行，审计记 `ok=false` 并在 detail 写明原因；命令自身的非零退出不算审计失败，但退出码逐节点写进 detail（此前只要扇出函数不报错就一律记 `ok=true`，被策略拒绝的命令也显示为成功）。
 
 ---
 

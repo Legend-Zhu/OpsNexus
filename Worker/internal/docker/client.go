@@ -34,6 +34,11 @@ type Client interface {
 	// ListNetworks returns all docker networks (used to resolve swarm network
 	// IDs back to names when reverse-translating a live spec).
 	ListNetworks(ctx context.Context) ([]Network, error)
+	// InspectNetwork returns one network by name or ID. The list can miss a
+	// network a service is attached to — the predefined host network is the
+	// known case (a host-network service carries its ID) — so reverse
+	// translation falls back to this for targets the list did not resolve.
+	InspectNetwork(ctx context.Context, id string) (Network, error)
 
 	// Images & secrets
 	ImagePull(ctx context.Context, ref, registryAuth string) error

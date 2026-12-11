@@ -33,6 +33,7 @@ func Load(path string) (*Config, error) {
 // overhaul — the K8s→Swarm migration lost pod dnsConfig exactly this way).
 func LoadBytes(name string, data []byte) (*Config, error) {
 	var c Config
+	explicit := false
 	switch {
 	case hasExt(name, ".json"):
 		dec := json.NewDecoder(bytes.NewReader(data))
@@ -40,13 +41,18 @@ func LoadBytes(name string, data []byte) (*Config, error) {
 		if err := dec.Decode(&c); err != nil {
 			return nil, fmt.Errorf("parse json: %s", strictParseHint(err))
 		}
+		var probe monitoringProbe
+		explicit = json.Unmarshal(data, &probe) == nil && probe.Monitoring != nil && probe.Monitoring.Enabled != nil
 	default:
 		dec := yaml.NewDecoder(bytes.NewReader(data))
 		dec.KnownFields(true)
 		if err := dec.Decode(&c); err != nil {
 			return nil, fmt.Errorf("parse yaml: %s", strictParseHint(err))
 		}
+		var probe monitoringProbe
+		explicit = yaml.Unmarshal(data, &probe) == nil && probe.Monitoring != nil && probe.Monitoring.Enabled != nil
 	}
+	c.monitoringExplicit = explicit
 	c.ApplyDefaults()
 	if err := c.Validate(); err != nil {
 		return nil, err
@@ -55,6 +61,16 @@ func LoadBytes(name string, data []byte) (*Config, error) {
 		return nil, err
 	}
 	return &c, nil
+}
+
+// monitoringProbe is LoadBytes' second, lenient pass: it only reads whether
+// the document carries an explicit `monitoring.enabled` key (see
+// Config.MonitoringMentioned). It cannot replace the strict pass — a struct
+// this narrow would silently ignore every other field.
+type monitoringProbe struct {
+	Monitoring *struct {
+		Enabled *bool `yaml:"enabled" json:"enabled"`
+	} `yaml:"monitoring" json:"monitoring"`
 }
 
 // unknownFieldRe extracts "field X not found in type config.Y" details from

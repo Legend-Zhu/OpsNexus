@@ -3,12 +3,13 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/config"
 	"gitee.com/legeosoft_legendzhu/OpsGuard/Worker/internal/docker"
@@ -29,6 +30,10 @@ type fakeUpdateDocker struct {
 }
 
 func (f *fakeUpdateDocker) ListNetworks(context.Context) ([]docker.Network, error) { return nil, nil }
+
+func (f *fakeUpdateDocker) InspectNetwork(_ context.Context, id string) (docker.Network, error) {
+	return docker.Network{}, fmt.Errorf("network %s not found", id)
+}
 
 func (f *fakeUpdateDocker) Info(context.Context) (docker.Info, error) {
 	return docker.Info{Swarm: docker.SwarmInfo{ControlAvailable: true}}, nil
@@ -222,20 +227,23 @@ func TestUpdatePrePullFailureAborts(t *testing.T) {
 	}
 }
 
-// TestUpdateMonitoringBlockAlwaysFlows: 仅监控块变化（spec 等价）也必须走
-// 更新并落盘，不得被 no-op 吞掉（告警规则级联停用路径依赖此行为）。
+// TestUpdateMonitoringBlockAlwaysFlows: 仅监控块变化（spec 等价）不得被 no-op
+// 吞掉——监控必须应用并落盘（告警规则级联停用路径依赖此行为）；同时服务块与
+// 线上等价，引擎不写：反解出的 spec 对契约外字段有损，等价配置不得回写引擎。
 func TestUpdateMonitoringBlockAlwaysFlows(t *testing.T) {
 	cfgBase := &config.Config{Service: config.Service{Name: "web", Image: "app:1"}}
 	cfgBase.ApplyDefaults()
 	liveSpec, _ := Translate(cfgBase)
 	fake := &fakeUpdateDocker{live: docker.Service{ID: "svc1", Spec: liveSpec}, selfID: "n1"}
+	reg := &probeRegistrar{}
+	monCfg := NewMonitorConfigStore(filepath.Join(t.TempDir(), "monitoring.json"))
 	o := New(fake, NewOperationStore(10), nil)
-	o.SetReadyTimeout(50 * time.Millisecond) // 无任务可收敛，尽快到终态
+	o.SetMonitor(reg)
+	o.SetMonitorConfigStore(monCfg)
 
 	cfg := &config.Config{
 		Service: config.Service{Name: "web", Image: "app:1"},
-		// 与告警规则级联停用同形：enabled:false + 原检查项（纯空块与
-		// "未提及"不可区分，按未提及处理）
+		// 与告警规则级联停用同形：enabled:false + 原检查项
 		Monitoring: config.Monitoring{Enabled: false, PortChecks: []config.PortCheck{{Port: "8080"}}},
 	}
 	cfg.ApplyDefaults()
@@ -243,8 +251,23 @@ func TestUpdateMonitoringBlockAlwaysFlows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	waitForTerminalOp(t, o, op.ID)
-	if evts := fake.snapshotEvents(); len(evts) == 0 {
-		t.Error("monitoring-carrying config must not be treated as no-op")
+	if op.Status != OpStatusDone {
+		t.Fatalf("status = %q, want done: a monitoring-only update has nothing to wait for (steps %v)", op.Status, op.Steps)
+	}
+	if !strings.Contains(strings.Join(op.Steps, "\n"), "engine spec left untouched") {
+		t.Errorf("steps missing the monitoring-only marker: %v", op.Steps)
+	}
+	if evts := fake.snapshotEvents(); len(evts) != 0 {
+		t.Errorf("engine must not be written with an equivalent service config: %v", evts)
+	}
+	if _, running := reg.probes("web"); running {
+		t.Error("disabled monitoring block was not applied")
+	}
+	all, err := monCfg.All()
+	if err != nil {
+		t.Fatalf("monitor configs: %v", err)
+	}
+	if m, ok := all["web"]; !ok || m.Enabled {
+		t.Errorf("monitoring block not persisted as disabled: %+v", m)
 	}
 }

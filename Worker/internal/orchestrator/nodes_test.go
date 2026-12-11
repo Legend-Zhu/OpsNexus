@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"sync/atomic"
 	"testing"
@@ -98,6 +99,10 @@ func (f *fakeDocker) RunOneShot(context.Context, docker.OneShotSpec) (docker.One
 }
 
 func (f *fakeDocker) ListNetworks(context.Context) ([]docker.Network, error) { return nil, nil }
+
+func (f *fakeDocker) InspectNetwork(_ context.Context, id string) (docker.Network, error) {
+	return docker.Network{}, fmt.Errorf("network %s not found", id)
+}
 
 // TestResolveNodeAddrSelfAndByHostname 覆盖 ResolveNodeAddr 的三种解析：
 // node ID、hostname、空 id（= 本机）。

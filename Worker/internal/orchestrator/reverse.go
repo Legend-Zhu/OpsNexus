@@ -38,7 +38,9 @@ func ReverseTranslate(svc docker.Service) (*config.Config, error) {
 // ID while configs (and the translator) speak names — without resolution every
 // prefill/adopt/diff would show phantom network drift on stack-deployed
 // services (azbx/nxyj worker services carry aliases on overlay networks).
-// Resolution is best-effort: on list failure the raw ID is kept.
+// Resolution is best-effort: a target the network list does not cover (the
+// predefined host network of a host-network service is the known case) is
+// looked up with a network inspect; on failure the raw ID is kept.
 func ReverseTranslateResolved(ctx context.Context, cli docker.Client, svc docker.Service) (*config.Config, error) {
 	idToName := map[string]string{}
 	if nets, err := cli.ListNetworks(ctx); err == nil {
@@ -46,7 +48,29 @@ func ReverseTranslateResolved(ctx context.Context, cli docker.Client, svc docker
 			idToName[n.ID] = n.Name
 		}
 	}
+	// One lookup per distinct unresolved target: the same network is attached
+	// once per service, but a failed list would otherwise re-inspect every one.
+	inspected := map[string]bool{}
+	for _, n := range specNetworks(svc.Spec) {
+		if n.Target == "" || idToName[n.Target] != "" || inspected[n.Target] {
+			continue
+		}
+		inspected[n.Target] = true
+		if nw, err := cli.InspectNetwork(ctx, n.Target); err == nil && nw.Name != "" {
+			idToName[n.Target] = nw.Name
+		}
+	}
 	return reverseTranslate(svc, idToName)
+}
+
+// specNetworks returns the service's network attachments from their
+// engine-canonical place in TaskTemplate; the ServiceSpec-level field is a
+// deprecated alias some old writers may still use — read both.
+func specNetworks(spec docker.ServiceSpec) []docker.NetworkAttachmentConfig {
+	if len(spec.TaskTemplate.Networks) > 0 {
+		return spec.TaskTemplate.Networks
+	}
+	return spec.Networks
 }
 
 func reverseTranslate(svc docker.Service, netNames map[string]string) (*config.Config, error) {
@@ -214,11 +238,7 @@ func reverseTranslate(svc docker.Service, netNames map[string]string) (*config.C
 
 	// Networks live in TaskTemplate (engine-canonical); the ServiceSpec-level
 	// field is a deprecated alias some old writers may still use — read both.
-	networks := spec.TaskTemplate.Networks
-	if len(networks) == 0 {
-		networks = spec.Networks
-	}
-	for _, n := range networks {
+	for _, n := range specNetworks(spec) {
 		target := n.Target
 		if name, ok := netNames[target]; ok && name != "" {
 			target = name

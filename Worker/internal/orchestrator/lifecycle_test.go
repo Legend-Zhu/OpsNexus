@@ -98,6 +98,10 @@ func (f *fakeHealthDocker) RunOneShot(context.Context, docker.OneShotSpec) (dock
 
 func (f *fakeHealthDocker) ListNetworks(context.Context) ([]docker.Network, error) { return nil, nil }
 
+func (f *fakeHealthDocker) InspectNetwork(_ context.Context, id string) (docker.Network, error) {
+	return docker.Network{}, fmt.Errorf("network %s not found", id)
+}
+
 func runningTask(id, nodeID, cid string) docker.Task {
 	return docker.Task{
 		ID:           id,

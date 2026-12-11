@@ -10,6 +10,28 @@ package config
 type Config struct {
 	Service    Service    `yaml:"service" json:"service"`
 	Monitoring Monitoring `yaml:"monitoring" json:"monitoring"`
+
+	// monitoringExplicit records that the source document carried an explicit
+	// `monitoring.enabled` key. `enabled: false` alone is otherwise
+	// indistinguishable from a block that was never mentioned — both parse to
+	// the zero Monitoring. Set by LoadBytes; read through MonitoringMentioned.
+	monitoringExplicit bool
+}
+
+// MonitoringMentioned reports whether the config states a monitoring block to
+// apply: any check, or an explicit `enabled` key — turning monitoring off is a
+// statement, not an omission. An absent block, `monitoring: {}`, empty check
+// lists, and the empty block a reverse-translated prefill ends with all mean
+// "not mentioned": the engine holds no monitoring, so such a config must
+// leave the monitoring registered elsewhere (alert rules) untouched.
+func (c *Config) MonitoringMentioned() bool {
+	if c == nil {
+		return false
+	}
+	m := c.Monitoring
+	return c.monitoringExplicit ||
+		len(m.PortChecks) > 0 || len(m.HTTPChecks) > 0 || len(m.LogChecks) > 0 ||
+		len(m.ResourceThresholds) > 0 || len(m.PostDeployChecks) > 0
 }
 
 // Service describes the desired swarm service.

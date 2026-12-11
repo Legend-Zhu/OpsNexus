@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
@@ -29,6 +30,15 @@ type Orchestrator struct {
 	workerPort   string              // node-worker HTTP proxy port (default WorkerPort)
 	grpcPort     string              // management gRPC port (default "9080"); leader write-forwarding targets it
 	authToken    string              // bearer token forwarded to node-worker HTTP API (when auth enabled)
+
+	// monApplied is the signature (see monitoringSignature) of the monitoring
+	// block whose jobs this process last left running for a service — set by
+	// every Register, including the startup rebuild. Update consults it to
+	// re-register a block only when it actually changed: Register cancels and
+	// restarts the jobs, and a restarted log check re-reads the whole log
+	// (Tail: "all"), which would re-raise matches from history.
+	monAppliedMu sync.Mutex
+	monApplied   map[string]string
 }
 
 // MonitorRegistrar is the P2 monitoring hook implemented by monitor.Manager.
@@ -52,6 +62,7 @@ func New(cli docker.Client, store *OperationStore, log *slog.Logger) *Orchestrat
 		store:        store,
 		log:          log,
 		readyTimeout: 5 * time.Minute,
+		monApplied:   map[string]string{},
 	}
 }
 
@@ -277,17 +288,29 @@ func (o *Orchestrator) Deploy(ctx context.Context, cfg *config.Config) (*Operati
 // Update applies a new config to a service. Three-phase by design:
 //
 //  1. no-op guard — when the incoming config is config-equivalent to the LIVE
-//     spec (not to some stale text snapshot), the update is skipped entirely.
-//     A page "save without changes" must never roll a service, and must
-//     never resurrect an outdated snapshot over a newer live state. A config
-//     that carries a monitoring block never qualifies (alert-rule cascade
-//     relies on Update persisting it).
+//     spec (not to some stale text snapshot) and does not mention monitoring,
+//     the update is skipped entirely. A page "save without changes" must never
+//     roll a service, and must never resurrect an outdated snapshot over a
+//     newer live state.
 //  2. pre-pull (image changed only) — every node currently running the
 //     service pulls the new image through the registry relay BEFORE the
 //     cutover. Any node failing aborts the switch (fail closed): a
 //     half-pulled fleet must not roll, and for opsguard_worker — the relay
 //     itself — pull-at-cutover would depend on the very task being replaced.
 //  3. cutover + readiness polling — the ordinary full-spec update.
+//
+// Monitoring is applied by the "mentioned" rule (see
+// config.MonitoringMentioned) whenever the no-op guard does not return: a
+// config that states a monitoring block persists it and — only when that
+// block differs from the one whose jobs are already running — re-registers
+// it; a config that does not leaves the running jobs and the persisted block
+// untouched.
+//
+// A service block that is equivalent to the live spec never reaches the
+// engine, even when monitoring is mentioned (alert-rule apply/disable, an edit
+// that only touches the monitoring block): phases 2/3 are skipped too.
+// Reverse-translate is lossless only for fields the contract models, which is
+// acceptable exactly because an equivalent config is never written back.
 //
 // Phases 2/3 run in the background; the returned Operation tracks them.
 func (o *Orchestrator) Update(ctx context.Context, name string, cfg *config.Config) (*Operation, error) {
@@ -307,28 +330,29 @@ func (o *Orchestrator) Update(ctx context.Context, name string, cfg *config.Conf
 		return nil, fmt.Errorf("service %q: %w", name, err)
 	}
 
-	// No-op guard: config-equivalent to the live spec AND no monitoring block
-	// in the config → skip without writing. (A monitoring block, even
-	// disabled, always flows through: the alert-rule cascade relies on Update
-	// persisting it.) ReverseTranslate failure (e.g. unmodelable spec) falls
-	// through to the ordinary update rather than silently ignoring real
-	// changes. Both specs are normalized first: engine-stored specs carry
-	// semantically-empty wrappers (empty DNSConfig{}, empty Privileges) that
-	// would otherwise turn every save into a spurious roll.
-	if reflect.DeepEqual(cfg.Monitoring, config.Monitoring{}) {
-		if cfgLive, rerr := ReverseTranslateResolved(ctx, o.cli, live); rerr == nil {
-			if specLive, terr := Translate(cfgLive); terr == nil && reflect.DeepEqual(normalizeSpec(specLive), normalizeSpec(spec)) {
-				op := newOperation(OpUpdate, name)
-				op.ServiceID = live.ID
-				op.Replicas = replicasOf(cfg)
-				op.Mode = cfg.Service.Mode
-				op.AppendStep("config is equivalent to the live spec; nothing to update")
-				op.SetStatus(OpStatusDone, "")
-				o.store.Put(op)
-				o.auditAction(ctx, audit.ActionUpdate, name, true, "no-op (config-equivalent to live spec)")
-				return op, nil
-			}
-		}
+	serviceUnchanged := o.serviceEquivalentToLive(ctx, live, spec)
+	// A mentioned block that is already what this process runs needs no
+	// Register: Register cancels and restarts the jobs, and a restarted log
+	// check re-reads the whole log (Tail: "all") and re-raises old matches.
+	// Page edits carry the monitoring block once the prefill shows it, so an
+	// unchanged block must not turn every save into a probe restart.
+	monitoringChanged := cfg.MonitoringMentioned() && !o.monitoringRunning(name, cfg.Monitoring)
+
+	// No-op guard: service block equivalent to the live spec AND nothing to
+	// apply on the monitoring side → skip without writing. (A monitoring block
+	// that states something new is never swallowed here: the alert-rule
+	// cascade relies on Update applying and persisting it, see the
+	// monitoring-only exit below.)
+	if serviceUnchanged && !monitoringChanged {
+		op := newOperation(OpUpdate, name)
+		op.ServiceID = live.ID
+		op.Replicas = replicasOf(cfg)
+		op.Mode = cfg.Service.Mode
+		op.AppendStep("config is equivalent to the live spec; nothing to update")
+		op.SetStatus(OpStatusDone, "")
+		o.store.Put(op)
+		o.auditAction(ctx, audit.ActionUpdate, name, true, "no-op (config-equivalent to live spec)")
+		return op, nil
 	}
 
 	op := newOperation(OpUpdate, name)
@@ -338,17 +362,61 @@ func (o *Orchestrator) Update(ctx context.Context, name string, cfg *config.Conf
 	o.store.Put(op)
 	// Monitoring follows the submitted config immediately (not after the
 	// background cutover): the alert-rule cascade disable path depends on the
-	// persisted state without polling the operation.
-	o.registerMonitor(cfg)
-	// An empty monitoring block means "not mentioned" — page edits prefill
-	// from the live spec which carries no monitoring, and must not wipe the
-	// monitoring registered elsewhere.
-	if !reflect.DeepEqual(cfg.Monitoring, config.Monitoring{}) {
+	// jobs being stopped once Update returns, without polling the operation.
+	// A config that does not mention monitoring leaves both the running jobs
+	// and the persisted block alone: the engine carries no monitoring, and
+	// registering what is not stated would stop probes registered elsewhere
+	// until the next restart rebuilt them from the untouched persisted block.
+	if monitoringChanged {
+		o.registerMonitor(cfg)
+	}
+	if cfg.MonitoringMentioned() {
+		// Also for an unchanged block: persistence is idempotent and this
+		// recovers a block whose earlier write failed.
 		o.saveMonitoring(name, cfg.Monitoring)
+	}
+	if serviceUnchanged {
+		// Monitoring-only update: the engine spec is left exactly as it is.
+		op.AppendStep("service config is equivalent to the live spec; engine spec left untouched, monitoring applied")
+		o.finishMonitoringOnly(op, cfg)
+		o.auditAction(ctx, audit.ActionUpdate, name, true, "monitoring only (service config equivalent to live spec)")
+		return op, nil
 	}
 	o.auditAction(ctx, audit.ActionUpdate, name, true, "submitted; image="+cfg.Service.Image)
 	go o.executeUpdate(op, live, spec, cfg, auth)
 	return op, nil
+}
+
+// serviceEquivalentToLive reports whether spec means the same as the live
+// service's spec. ReverseTranslate failure (e.g. an unmodelable spec) counts
+// as changed, so the ordinary update runs rather than silently ignoring real
+// changes. Both specs are normalized first: engine-stored specs carry
+// semantically-empty wrappers (empty DNSConfig{}, empty Privileges) that would
+// otherwise turn every save into a spurious roll.
+func (o *Orchestrator) serviceEquivalentToLive(ctx context.Context, live docker.Service, spec docker.ServiceSpec) bool {
+	cfgLive, err := ReverseTranslateResolved(ctx, o.cli, live)
+	if err != nil {
+		return false
+	}
+	specLive, err := Translate(cfgLive)
+	if err != nil {
+		return false
+	}
+	return reflect.DeepEqual(normalizeSpec(specLive), normalizeSpec(spec))
+}
+
+// finishMonitoringOnly completes a monitoring-only update. The block's
+// post-deploy smoke checks still run once, as they do after an ordinary
+// update, so adding one to an otherwise unchanged service is testable.
+func (o *Orchestrator) finishMonitoringOnly(op *Operation, cfg *config.Config) {
+	if len(cfg.Monitoring.PostDeployChecks) == 0 || o.mon == nil {
+		op.SetStatus(OpStatusDone, "")
+		return
+	}
+	go func() {
+		o.runPostDeployChecks(op, cfg)
+		op.SetStatus(OpStatusDone, "")
+	}()
 }
 
 // executeUpdate is Update's background phase: manager-local pull (private
@@ -470,6 +538,7 @@ func (o *Orchestrator) Remove(ctx context.Context, name string) (*Operation, err
 	if o.mon != nil {
 		o.mon.Unregister(name)
 	}
+	o.forgetMonitoring(name)
 	if o.monCfg != nil {
 		if err := o.monCfg.Delete(name); err != nil {
 			o.log.Error("remove persisted monitoring config", "service", name, "err", err)
@@ -675,11 +744,58 @@ func (o *Orchestrator) pullIfNeeded(ctx context.Context, cfg *config.Config, aut
 	return o.cli.ImagePull(ctx, cfg.Service.Image, auth)
 }
 
-// registerMonitor wires the config's monitoring block into the P2 monitor.
+// registerMonitor wires the config's monitoring block into the P2 monitor
+// and records it as the block whose jobs are now running.
 func (o *Orchestrator) registerMonitor(cfg *config.Config) {
 	if o.mon != nil {
 		o.mon.Register(cfg.Service.Name, &cfg.Monitoring)
+		o.markMonitoringApplied(cfg.Service.Name, cfg.Monitoring)
 	}
+}
+
+// monitoringSignature identifies a monitoring block by the jobs it runs. JSON
+// with the block's omitempty tags folds nil and empty lists together, so a
+// block read back from the persistence file compares equal to a freshly
+// parsed one. Empty when the block cannot be encoded (never matches).
+func monitoringSignature(m config.Monitoring) string {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// monitoringRunning reports whether this process already runs exactly that
+// block's jobs for the service. A disabled block counts as running: nothing is
+// supposed to run for it. Unknown (never registered in this process, or no
+// monitor wired) reads as not running, so the caller registers.
+func (o *Orchestrator) monitoringRunning(service string, m config.Monitoring) bool {
+	sig := monitoringSignature(m)
+	if sig == "" {
+		return false
+	}
+	o.monAppliedMu.Lock()
+	defer o.monAppliedMu.Unlock()
+	return o.monApplied[service] == sig
+}
+
+// markMonitoringApplied records the block whose jobs this process just left
+// running for the service (see Orchestrator.monApplied).
+func (o *Orchestrator) markMonitoringApplied(service string, m config.Monitoring) {
+	sig := monitoringSignature(m)
+	o.monAppliedMu.Lock()
+	defer o.monAppliedMu.Unlock()
+	if o.monApplied == nil {
+		o.monApplied = map[string]string{}
+	}
+	o.monApplied[service] = sig
+}
+
+// forgetMonitoring drops the recorded block for a removed service.
+func (o *Orchestrator) forgetMonitoring(service string) {
+	o.monAppliedMu.Lock()
+	defer o.monAppliedMu.Unlock()
+	delete(o.monApplied, service)
 }
 
 // saveMonitoring persists the monitoring block alongside registerMonitor so a
@@ -727,7 +843,13 @@ func (o *Orchestrator) RestoreMonitors(ctx context.Context) (restored, pruned in
 			pruned++
 			continue
 		}
-		if o.mon == nil || !m.Enabled {
+		if o.mon == nil {
+			continue
+		}
+		// A disabled block is recorded as applied too: nothing should run for
+		// it, so a later Update carrying the same block is not a change.
+		o.markMonitoringApplied(name, m)
+		if !m.Enabled {
 			continue
 		}
 		mm := m
